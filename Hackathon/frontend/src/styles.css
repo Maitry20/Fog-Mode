@@ -1,0 +1,95 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+
+  --color-paper: #f4f2ec;
+  --color-card: #ffffff;
+  --color-ink: #14171c;
+  --color-muted: #545c66;
+  --color-line: #d9d5cb;
+  --color-soft: #ebe8df;
+
+  --color-ok: #17673f;
+  --color-ok-bg: #e3f2e8;
+  --color-watch: #8a4b00;
+  --color-watch-bg: #fdf0d9;
+  --color-watch-mark: #d98a12;
+  --color-risk: #a3201a;
+  --color-risk-bg: #fbe5e3;
+  --color-info: #1f4f99;
+}
+
+html {
+  background: var(--color-paper);
+  background-image: radial-gradient(circle at 15% 0%, rgba(255, 255, 255, 0.7) 0%, transparent 45%),
+    radial-gradient(circle at 85% 10%, rgba(235, 232, 223, 0.65) 0%, transparent 40%);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-info);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.card-elevated {
+  box-shadow:
+    0 1px 2px rgba(20, 23, 28, 0.04),
+    0 8px 24px rgba(20, 23, 28, 0.03);
+}
+
+@keyframes slide-from-right {
+  from {
+    opacity: 0;
+    transform: translate3d(100%, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes train-enter-left {
+  from {
+    transform: translate3d(-120%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-slide-from-right {
+  animation: slide-from-right 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-train-enter-left {
+  animation: train-enter-left 550ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

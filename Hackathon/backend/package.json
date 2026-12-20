@@ -1,0 +1,26 @@
+{
+  "name": "fog-mode-backend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "local": "tsx src/local/server.ts",
+    "deploy": "npm run build && sam deploy --guided"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1192.0",
+    "@aws-sdk/client-eventbridge": "^3.1192.0",
+    "@aws-sdk/client-sns": "^3.1192.0",
+    "@aws-sdk/lib-dynamodb": "^3.1192.0"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.165",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  }
+}

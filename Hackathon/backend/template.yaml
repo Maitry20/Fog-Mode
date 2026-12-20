@@ -1,0 +1,165 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Fog Mode — connection guardian for two-train journeys (EventBridge, Lambda, DynamoDB, SNS)
+
+Parameters:
+  AllowedOrigin:
+    Type: String
+    Default: '*'
+    Description: Frontend origin allowed by CORS (e.g. https://main.xxxx.amplifyapp.com). '*' is fine for the hackathon.
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Architectures: [arm64]
+    MemorySize: 512
+    Timeout: 15
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref Table
+        BUS_NAME: !Ref Bus
+        TOPIC_ARN: !Ref AlertsTopic
+        NODE_OPTIONS: --enable-source-maps
+
+Resources:
+  # ---------- DynamoDB: trips, alert log (de-dupe), running-trip index ----------
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+        - { AttributeName: gsi1pk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: gsi1
+          KeySchema:
+            - { AttributeName: gsi1pk, KeyType: HASH }
+            - { AttributeName: pk, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  # ---------- EventBridge: custom bus for DelayReported / AlertDecided ----------
+  Bus:
+    Type: AWS::Events::EventBus
+    Properties:
+      Name: !Sub ${AWS::StackName}-bus
+
+  # ---------- SNS: alerts out (email subscribers filtered by contact; SMS sent direct) ----------
+  AlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: Fog Mode
+
+  # ---------- Lambda: HTTP API ----------
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: dist/api/
+      Handler: index.handler
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }
+        - EventBridgePutEventsPolicy: { EventBusName: !Ref Bus }
+        - Statement:
+            - Effect: Allow
+              Action: [sns:Subscribe, sns:ListSubscriptionsByTopic]
+              Resource: !Ref AlertsTopic
+      Events:
+        Any:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /{proxy+}
+            Method: ANY
+
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: [!Ref AllowedOrigin]
+        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: [Content-Type]
+        MaxAge: 600
+
+  # ---------- Lambda: once-a-minute check of every running trip ----------
+  TickFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: dist/events/
+      Handler: index.tick
+      Timeout: 50
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }
+        - EventBridgePutEventsPolicy: { EventBusName: !Ref Bus }
+      Events:
+        EveryMinute:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(1 minute)
+            FlexibleTimeWindow:
+              Mode: 'OFF'
+
+  # ---------- Lambda: DelayReported → store on trip ----------
+  IngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: dist/events/
+      Handler: index.ingest
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }
+      Events:
+        DelayReported:
+          Type: EventBridgeRule
+          Properties:
+            EventBusName: !Ref Bus
+            Pattern:
+              source: [fogmode.feed]
+              detail-type: [DelayReported]
+
+  # ---------- Lambda: AlertDecided → de-dupe → SNS ----------
+  NotifyFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: dist/events/
+      Handler: index.notify
+      Policies:
+        - Statement:
+            - Sid: DynamoDBAlertPutItem
+              Effect: Allow
+              Action: dynamodb:PutItem
+              Resource: !GetAtt Table.Arn
+            - Sid: SNSTopicPublish
+              Effect: Allow
+              Action: sns:Publish
+              Resource: !Ref AlertsTopic
+            - Sid: SNSDirectSmsPublish
+              Effect: Allow
+              Action: sns:Publish
+              Resource: '*' # direct SMS to phone numbers (best effort)
+              Condition:
+                StringEquals:
+                  aws:RequestedRegion: !Ref AWS::Region
+      Events:
+        AlertDecided:
+          Type: EventBridgeRule
+          Properties:
+            EventBusName: !Ref Bus
+            Pattern:
+              source: [fogmode.engine]
+              detail-type: [AlertDecided]
+
+Outputs:
+  ApiBase:
+    Description: Put this in the frontend's .env.local as VITE_API_BASE
+    Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com
+  TableName:
+    Value: !Ref Table
+  BusName:
+    Value: !Ref Bus
+  TopicArn:
+    Value: !Ref AlertsTopic
