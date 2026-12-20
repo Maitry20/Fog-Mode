@@ -7,6 +7,7 @@ src/types.ts     contract with the backend (every field documented)
 src/sim/         shared engine: model, rules, scenarios, replay, backups, backtest, validation
                  pure TypeScript: no DOM, no Node APIs, no clock or randomness
 src/api/         FogApi interface, mock (in-browser) and live (HTTP) clients
+src/scene/       the train-window hero on the home page, drawn live with WebGL2 (no video file, works offline)
 src/pages/       setup, trip, backtest, 404
 src/components/  risk meter, timeline, alert card, rescue plan, why panel, history, simulation panel
 ```
