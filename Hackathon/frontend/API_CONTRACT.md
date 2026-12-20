@@ -14,6 +14,19 @@ All times are integers: minutes since midnight on the sim clock (06:30 = 390).
 | `POST /sim/{id}/report` | `{ leg, delayMin }` | 202 | – |
 | `GET /backtest` | – | 200 | `BacktestResult` |
 
+### Real trains (optional)
+
+Only when the backend has `RAILRADAR_API_KEY`. The key stays in the backend.
+
+| Call | Success | Returns |
+|---|---|---|
+| `GET /live` | 200 | `{ available }` |
+| `GET /stations/{station}/board` | 200 | `BoardTrain[]`, about the next 8 hours |
+| `GET /trains/{number}/at/{station}` | 200 | `TrainInfo` |
+| `POST /live/{id}/start` | 204 | – |
+
+`start` follows both trains on the real clock (IST, speed 1). `TripState.live` is then set, and the `/sim` calls return 400 for that trip. Reports arrive as `DelayReported` events with `live: true`. A live trip's train has arrived only when the feed says so. `replay` gets the real later trains as `services`, so no sample train is ever suggested.
+
 - `scenario`: `brief` · `fog-gap` · `flip-flop` · `ontime`
 - `speed`: `1` · `10` · `60` (sim minutes per real minute)
 - `action`: `pause` · `resume` · `restart` · `silence`

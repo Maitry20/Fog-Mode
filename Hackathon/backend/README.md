@@ -34,6 +34,12 @@ The risk model, alert rules and simulated train feed are **not copied**. The Lam
 
 **Delay reports are events.** `POST /sim/{id}/report` puts `DelayReported` on the bus, and the ingest Lambda stores it. A real train-feed adapter would publish the same event.
 
+## Real trains (RailRadar)
+
+Put a [RailRadar](https://railradar.in/pricing) key in `backend/.env.local` as `RAILRADAR_API_KEY=...` (git ignores the file) and run `npm run local`. On AWS, pass it at deploy time as the `RailRadarApiKey` parameter. Without a key everything else works and the live buttons are hidden.
+
+`src/adapters/railradar.ts` is the only file that talks to RailRadar. The tick checks each live trip's two trains every 5 minutes (every 15 while the first train is over an hour away) and publishes `DelayReported`, so live and simulated reports take the same path. The free plan allows 500 requests a month: opening a station's trains costs 1, choosing a train 1 to 2, and watching a trip about 25.
+
 ## Files
 
 | Path | What |

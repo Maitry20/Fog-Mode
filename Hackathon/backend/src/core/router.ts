@@ -23,6 +23,17 @@ export async function route(svc: TripService, method: string, path: string, rawB
     if (method === 'GET' && p === '/stations') return { status: 200, body: svc.listStations() };
     if (method === 'GET' && p === '/backtest') return { status: 200, body: svc.backtest() };
     if (method === 'GET' && p === '/health') return { status: 200, body: { ok: true } };
+    if (method === 'GET' && p === '/live') return { status: 200, body: { available: svc.hasTrains } };
+    if (method === 'GET' && (m = p.match(/^\/stations\/([^/]+)\/board$/))) {
+      return { status: 200, body: await svc.board(decodeURIComponent(m[1])) };
+    }
+    if (method === 'GET' && (m = p.match(/^\/trains\/([^/]+)\/at\/([^/]+)$/))) {
+      return { status: 200, body: await svc.trainAt(decodeURIComponent(m[1]), decodeURIComponent(m[2])) };
+    }
+    if (method === 'POST' && (m = p.match(/^\/live\/([^/]+)\/start$/))) {
+      await svc.startLive(decodeURIComponent(m[1]));
+      return { status: 204 };
+    }
     if (method === 'POST' && p === '/trips') return { status: 201, body: await svc.createTrip(body) };
     if (method === 'GET' && (m = p.match(/^\/trips\/([^/]+)\/state$/))) {
       return { status: 200, body: await svc.getState(decodeURIComponent(m[1])) };

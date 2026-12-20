@@ -49,7 +49,7 @@ export function Header() {
               className={`size-2 rounded-full ${isLive ? 'bg-ok motion-safe:animate-pulse' : 'bg-muted/60'}`}
               aria-hidden="true"
             />
-            Simulated feed{api.mode === 'mock' ? ' · local' : ''}
+            {isLive ? 'Server connected' : 'Simulated feed'}{api.mode === 'mock' ? ' · local' : ''}
             {envMode === 'live' && offline ? ' (offline demo)' : ''}
           </span>
         </div>

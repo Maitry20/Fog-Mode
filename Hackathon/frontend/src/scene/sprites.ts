@@ -1,6 +1,8 @@
 /** Paints the roadside things (trees, temple, huts...) once, into one texture the shader scatters by depth. */
 
+/** The atlas is three rows of eight, which keeps it within 4096 px for phones. */
 export const SPRITES = 8;
+export const ROWS = 3;
 export const CELL = 512;
 const BASE = 500; // ground line inside a cell
 
@@ -270,14 +272,701 @@ function pole(g: CanvasRenderingContext2D) {
   for (const x of [210, 254, 296]) g.fillRect(x, BASE - 396, 5, 12);
 }
 
+const LUSH: [C3, C3, C3] = [[20, 40, 24], [52, 92, 42], [140, 168, 82]];
+
+/** A long wooden boat with a thatched cabin and a man at the pole. */
+function boat(g: CanvasRenderingContext2D) {
+  g.fillStyle = 'rgba(30,34,34,.35)';
+  g.fillRect(96, BASE - 4, 320, 6);
+  g.fillStyle = '#2e2019';
+  g.beginPath();
+  g.moveTo(66, BASE - 62);
+  g.quadraticCurveTo(110, BASE - 4, 180, BASE - 2);
+  g.lineTo(350, BASE - 2);
+  g.quadraticCurveTo(420, BASE - 6, 456, BASE - 70);
+  g.quadraticCurveTo(410, BASE - 34, 340, BASE - 32);
+  g.lineTo(170, BASE - 32);
+  g.quadraticCurveTo(110, BASE - 34, 66, BASE - 62);
+  g.fill();
+  const gr = g.createLinearGradient(0, BASE - 100, 0, BASE - 30);
+  gr.addColorStop(0, '#c79a5b');
+  gr.addColorStop(1, '#6e4d2b');
+  g.fillStyle = gr;
+  g.beginPath();
+  g.moveTo(170, BASE - 30);
+  g.bezierCurveTo(172, BASE - 112, 318, BASE - 112, 322, BASE - 30);
+  g.fill();
+  g.fillStyle = '#2a1c14';
+  g.beginPath();
+  g.roundRect(222, BASE - 70, 46, 36, 10);
+  g.fill();
+  g.strokeStyle = '#4a3424';
+  g.lineWidth = 4;
+  g.beginPath();
+  g.moveTo(402, BASE - 168);
+  g.lineTo(366, BASE);
+  g.stroke();
+  g.fillStyle = '#e6ddca';
+  g.fillRect(376, BASE - 62, 17, 28);
+  g.fillStyle = '#4c2f20';
+  g.fillRect(375, BASE - 92, 19, 32);
+  g.beginPath();
+  g.arc(385, BASE - 101, 9, 0, 7);
+  g.fill();
+}
+
+/** A camel led by a man in a red turban. */
+function camel(g: CanvasRenderingContext2D) {
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.strokeStyle = '#7c5a38';
+  g.lineWidth = 11;
+  for (const [x, k] of [[196, -8], [216, 8], [300, -6], [320, 10]] as const) {
+    g.beginPath();
+    g.moveTo(x, BASE - 100);
+    g.lineTo(x + k * 0.4, BASE - 52);
+    g.lineTo(x + k, BASE - 4);
+    g.stroke();
+  }
+  const gr = g.createLinearGradient(0, BASE - 200, 0, BASE - 80);
+  gr.addColorStop(0, '#c99f68');
+  gr.addColorStop(1, '#8c6740');
+  g.fillStyle = gr;
+  g.beginPath();
+  g.moveTo(178, BASE - 118);
+  g.bezierCurveTo(186, BASE - 158, 218, BASE - 152, 236, BASE - 176);
+  g.bezierCurveTo(250, BASE - 204, 272, BASE - 204, 284, BASE - 172);
+  g.bezierCurveTo(300, BASE - 150, 326, BASE - 152, 336, BASE - 136);
+  g.bezierCurveTo(356, BASE - 116, 366, BASE - 140, 372, BASE - 186);
+  g.lineTo(378, BASE - 208);
+  g.bezierCurveTo(386, BASE - 222, 404, BASE - 214, 420, BASE - 206);
+  g.bezierCurveTo(426, BASE - 198, 416, BASE - 192, 394, BASE - 192);
+  g.bezierCurveTo(390, BASE - 130, 372, BASE - 88, 332, BASE - 84);
+  g.lineTo(200, BASE - 84);
+  g.bezierCurveTo(184, BASE - 88, 176, BASE - 100, 178, BASE - 118);
+  g.fill();
+  // saddle cloth
+  g.fillStyle = '#a8322a';
+  g.beginPath();
+  g.moveTo(230, BASE - 172);
+  g.quadraticCurveTo(260, BASE - 214, 290, BASE - 168);
+  g.lineTo(296, BASE - 108);
+  g.lineTo(226, BASE - 108);
+  g.fill();
+  g.fillStyle = '#e0b040';
+  g.fillRect(226, BASE - 118, 70, 5);
+  g.strokeStyle = '#4c3a28';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(416, BASE - 200);
+  g.quadraticCurveTo(432, BASE - 130, 448, BASE - 84);
+  g.stroke();
+  g.fillStyle = '#ece4d2';
+  g.beginPath();
+  g.moveTo(444, BASE - 112);
+  g.lineTo(466, BASE - 112);
+  g.lineTo(470, BASE - 44);
+  g.lineTo(440, BASE - 44);
+  g.fill();
+  g.fillStyle = '#d8cfbb';
+  g.fillRect(444, BASE - 46, 8, 46);
+  g.fillRect(458, BASE - 46, 8, 46);
+  g.fillStyle = '#5a3a28';
+  g.beginPath();
+  g.arc(455, BASE - 120, 8, 0, 7);
+  g.fill();
+  g.fillStyle = '#c23a24';
+  g.beginPath();
+  g.ellipse(455, BASE - 128, 12, 7, 0, 0, 7);
+  g.fill();
+}
+
+/** A sandstone hill fort: long wall, round bastions, domed pavilions. */
+function fort(g: CanvasRenderingContext2D, r: () => number) {
+  const rock = g.createLinearGradient(0, BASE - 130, 0, BASE);
+  rock.addColorStop(0, '#a97e54');
+  rock.addColorStop(1, '#8a6744');
+  g.fillStyle = rock;
+  g.beginPath();
+  g.moveTo(12, BASE);
+  g.bezierCurveTo(60, BASE - 50, 70, BASE - 110, 120, BASE - 116);
+  g.lineTo(396, BASE - 122);
+  g.bezierCurveTo(440, BASE - 108, 450, BASE - 40, 500, BASE);
+  g.fill();
+  const lit = (x: number, w: number) => {
+    const gr = g.createLinearGradient(x, 0, x + w, 0);
+    gr.addColorStop(0, '#9c7049');
+    gr.addColorStop(0.65, '#dcae76');
+    gr.addColorStop(1, '#c4935d');
+    return gr;
+  };
+  const wall = (x: number, w: number, h: number) => {
+    g.fillStyle = lit(x, w);
+    g.fillRect(x, BASE - 110 - h, w, h + 8);
+    for (let k = x; k < x + w - 5; k += 11) g.fillRect(k, BASE - 117 - h, 7, 8);
+  };
+  wall(112, 290, 52);
+  wall(170, 170, 92);
+  for (const [x, h] of [[102, 74], [196, 112], [300, 112], [382, 74]] as const) wall(x, 32, h);
+  for (const [x, y, w] of [[118, 192, 15], [212, 230, 17], [256, 212, 22], [316, 230, 17], [398, 192, 15]] as const) {
+    g.fillStyle = '#7d5837';
+    for (const k of [-1, -0.33, 0.33, 1]) g.fillRect(x + k * w * 0.85 - 1.5, BASE - y - 18, 3, 20);
+    g.fillStyle = '#e2b982';
+    g.beginPath();
+    g.ellipse(x, BASE - y - 18, w, w * 0.95, 0, Math.PI, 0);
+    g.fill();
+    g.fillRect(x - w - 3, BASE - y - 19, w * 2 + 6, 3);
+    g.fillRect(x - 1, BASE - y - 26 - w, 2, 12);
+  }
+  g.fillStyle = 'rgba(60,36,22,.6)';
+  for (let x = 184; x < 330; x += 21) {
+    g.beginPath();
+    g.roundRect(x, BASE - 184, 9, 18, [5, 5, 0, 0]);
+    g.fill();
+  }
+  g.globalCompositeOperation = 'source-atop';
+  for (let i = 0; i < 1500; i++) {
+    g.fillStyle = `rgba(70,42,24,${r() * 0.09})`;
+    g.fillRect(r() * 512, BASE - r() * 260, 3 + r() * 14, 1 + r() * 6);
+  }
+  g.globalCompositeOperation = 'source-over';
+}
+
+/** Rounded granite boulders piled on each other, as around Hampi. */
+function boulders(g: CanvasRenderingContext2D, r: () => number) {
+  const stones: [number, number, number, number][] = [
+    [120, 44, 78, 48], [400, 40, 74, 44], [262, 62, 108, 66], [190, 118, 66, 46], [326, 122, 72, 48], [256, 176, 64, 42], [290, 226, 34, 26],
+  ];
+  for (const [x, y, w, h] of stones) {
+    g.save();
+    g.translate(x, BASE - y);
+    g.rotate((r() - 0.5) * 0.35);
+    const gr = g.createRadialGradient(w * 0.35, -h * 0.5, 4, 0, 0, w * 1.15);
+    gr.addColorStop(0, '#e3bd95');
+    gr.addColorStop(0.5, '#a97f60');
+    gr.addColorStop(1, '#4d3a30');
+    g.fillStyle = gr;
+    g.beginPath();
+    g.ellipse(0, 0, w, h, 0, 0, 7);
+    g.fill();
+    g.clip();
+    for (let i = 0; i < 130; i++) {
+      g.fillStyle = r() > 0.5 ? `rgba(50,34,26,${r() * 0.16})` : `rgba(255,225,190,${r() * 0.12})`;
+      g.beginPath();
+      g.ellipse((r() * 2 - 1) * w, (r() * 2 - 1) * h, 3 + r() * 14, 2 + r() * 5, r() * 3, 0, 7);
+      g.fill();
+    }
+    g.restore();
+  }
+  g.fillStyle = '#4d3a30';
+  g.fillRect(50, BASE - 6, 420, 8);
+  clump(g, r, 60, BASE - 22, 44, 24, DRY, 600);
+  clump(g, r, 452, BASE - 26, 46, 28, NEEM, 700);
+}
+
+/** South Indian temple gate: a stepped tower crowded with painted figures. */
+function gopuram(g: CanvasRenderingContext2D, r: () => number) {
+  g.fillStyle = '#b9a284';
+  g.fillRect(90, BASE - 58, 332, 58);
+  g.fillStyle = '#a8472f';
+  for (let x = 92; x < 420; x += 26) g.fillRect(x, BASE - 58, 13, 58);
+  const paint = ['#d9b45c', '#4e8f8a', '#c25a44', '#e8dcc0', '#6f8fb5', '#b9707c'];
+  const tiers = 8;
+  for (let i = 0; i < tiers; i++) {
+    const w = 92 - i * 7.5;
+    const y = BASE - 92 - i * 36;
+    const gr = g.createLinearGradient(256 - w, 0, 256 + w, 0);
+    gr.addColorStop(0, '#8a7356');
+    gr.addColorStop(0.65, '#dcc59a');
+    gr.addColorStop(1, '#cdb488');
+    g.fillStyle = gr;
+    g.fillRect(256 - w, y - 36, w * 2, i ? 37 : 38);
+    if (i === 0) g.fillRect(256 - w - 6, y, (w + 6) * 2, 92);
+    for (let x = -w + 5; x < w - 5; x += 9) {
+      g.fillStyle = paint[Math.floor(r() * paint.length)];
+      g.fillRect(256 + x, y - 25 - r() * 4, 6, 20);
+      g.fillStyle = '#6b5138';
+      g.fillRect(256 + x, y - 5, 7, 2);
+    }
+    g.fillStyle = '#efdfba';
+    g.fillRect(256 - w - 4, y - 1, w * 2 + 8, 4);
+    g.fillStyle = '#3b2b20';
+    g.fillRect(250, y - 26, 12, 24);
+  }
+  g.fillStyle = '#c99f55';
+  g.beginPath();
+  g.ellipse(256, BASE - 380, 42, 24, 0, Math.PI, 0);
+  g.fill();
+  g.fillStyle = '#e3b64a';
+  for (let x = 226; x <= 286; x += 15) g.fillRect(x, BASE - 416, 4, 16);
+  g.fillStyle = '#2b1f17';
+  g.beginPath();
+  g.roundRect(236, BASE - 78, 40, 78, [18, 18, 0, 0]);
+  g.fill();
+  palm(g, r, 452, 190, 10);
+}
+
+/** Women picking tea, baskets on their backs, waist-deep in the bushes. */
+function teaPickers(g: CanvasRenderingContext2D, r: () => number) {
+  for (const [x, sari] of [[130, '#b3352f'], [236, '#d8a02e'], [362, '#2f6d8c']] as const) {
+    g.fillStyle = '#9a7440';
+    g.beginPath();
+    g.roundRect(x - 34, BASE - 118, 28, 50, [4, 4, 12, 12]);
+    g.fill();
+    g.fillStyle = sari;
+    g.beginPath();
+    g.moveTo(x - 4, BASE - 134);
+    g.bezierCurveTo(x + 22, BASE - 128, x + 22, BASE - 80, x + 24, BASE - 30);
+    g.lineTo(x - 22, BASE - 30);
+    g.bezierCurveTo(x - 20, BASE - 90, x - 20, BASE - 126, x - 4, BASE - 134);
+    g.fill();
+    g.strokeStyle = '#5a3826';
+    g.lineWidth = 6;
+    g.beginPath();
+    g.moveTo(x + 10, BASE - 114);
+    g.lineTo(x + 38, BASE - 82);
+    g.stroke();
+    g.fillStyle = '#5a3826';
+    g.beginPath();
+    g.arc(x + 3, BASE - 144, 11, 0, 7);
+    g.fill();
+    g.fillStyle = sari;
+    g.beginPath();
+    g.arc(x, BASE - 147, 12, 2.2, 5.9);
+    g.fill();
+  }
+  for (let x = 40; x < 480; x += 48) clump(g, r, x, BASE - 34, 38, 34, LUSH, 420, 3.4);
+}
+
+/** A thatched mud house under banana plants. */
+function hut(g: CanvasRenderingContext2D, r: () => number) {
+  g.fillStyle = '#b48a62';
+  g.fillRect(150, BASE - 84, 200, 84);
+  g.fillStyle = '#e6d8bd';
+  g.fillRect(150, BASE - 20, 200, 20);
+  g.fillStyle = '#3a281c';
+  g.fillRect(230, BASE - 70, 34, 70);
+  g.fillRect(296, BASE - 62, 24, 24);
+  for (let i = 0; i < 2600; i++) {
+    const t = r();
+    const half = 74 + t * 66;
+    const x = 250 + (r() * 2 - 1) * half;
+    const y = BASE - 174 + t * 104;
+    g.strokeStyle = css(mix([78, 58, 36], [204, 170, 108], Math.max(0, Math.min(1, 0.45 + (x - 250) / 420 + (r() - 0.5) * 0.5))));
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + (x - 250) * 0.1, y + 15);
+    g.stroke();
+  }
+  for (const [x, h] of [[92, 150], [396, 176], [436, 128]] as const) {
+    g.fillStyle = '#71804a';
+    g.fillRect(x - 6, BASE - h * 0.6, 12, h * 0.6);
+    for (let i = 0; i < 9; i++) {
+      const a = -Math.PI / 2 + (i / 8 - 0.5) * 2.6;
+      const ex = x + Math.cos(a) * h * 0.5;
+      const ey = BASE - h * 0.6 + Math.sin(a) * h * 0.5 + Math.abs(i - 4) * 5;
+      g.fillStyle = css(mix([44, 84, 38], [150, 178, 82], Math.min(1, 0.2 + i / 11 + r() * 0.2)));
+      g.beginPath();
+      g.moveTo(x, BASE - h * 0.58);
+      g.quadraticCurveTo(x + Math.cos(a - 0.4) * h * 0.36, BASE - h * 0.6 + Math.sin(a - 0.4) * h * 0.36, ex, ey);
+      g.quadraticCurveTo(x + Math.cos(a + 0.4) * h * 0.36, BASE - h * 0.6 + Math.sin(a + 0.4) * h * 0.36, x, BASE - h * 0.58);
+      g.fill();
+    }
+  }
+}
+
+const PINE: [C3, C3, C3] = [[16, 32, 28], [38, 64, 46], [104, 124, 76]];
+
+/** A deodar: tiers of drooping branches. */
+function pine(g: CanvasRenderingContext2D, r: () => number, x: number, h: number, w: number) {
+  g.fillStyle = '#35281f';
+  g.fillRect(x - 5, BASE - h * 0.3, 10, h * 0.3);
+  const tiers = 15;
+  for (let i = 0; i < tiers; i++) {
+    const t = i / (tiers - 1);
+    const half = w * (0.1 + 0.9 * t ** 0.85) * (0.86 + r() * 0.22);
+    const y = BASE - h + t * h * 0.86;
+    for (let k = 0; k < 210; k++) {
+      const u = r() * 2 - 1;
+      const l = Math.max(0, Math.min(1, 0.38 + u * 0.34 + (r() - 0.5) * 0.4));
+      g.strokeStyle = css(l < 0.5 ? mix(PINE[0], PINE[1], l * 2) : mix(PINE[1], PINE[2], l * 2 - 1));
+      g.lineWidth = 1.8;
+      const px = x + u * half;
+      const py = y + Math.abs(u) * h * 0.05 + r() * h * 0.05;
+      g.beginPath();
+      g.moveTo(px, py);
+      g.lineTo(px + u * 7, py + 8 + r() * 8);
+      g.stroke();
+    }
+  }
+}
+
+/** A tall straight sal tree with a narrow crown, and a thin one beside it. */
+function sal(g: CanvasRenderingContext2D, r: () => number) {
+  for (const [x, h, w] of [[190, 470, 74], [350, 400, 62]] as const) {
+    branch(g, x, BASE, x + 4, BASE - h * 0.8, 9, 4, '#4a3d31');
+    for (let i = 0; i < 9; i++) {
+      const t = i / 8;
+      clump(g, r, x + (r() - 0.5) * w * 0.9, BASE - h * (0.95 - t * 0.52), w * (0.42 + Math.sin(t * Math.PI) * 0.42), h * 0.085, i % 3 ? LUSH : NEEM, 430);
+    }
+  }
+  clump(g, r, 260, BASE - 26, 150, 28, LUSH, 1300);
+}
+
+/** The steps of Varanasi: palaces, spires and umbrellas above the water. */
+function ghat(g: CanvasRenderingContext2D, r: () => number) {
+  const walls = ['#c9a77c', '#b98a64', '#d8c3a0', '#a9765a', '#cfae9a'];
+  let x = 0;
+  while (x < 512) {
+    const w = 54 + r() * 52;
+    const h = 92 + r() * 92;
+    const top = BASE - 74 - h;
+    const gr = g.createLinearGradient(x, 0, x + w, 0);
+    const c = walls[Math.floor(r() * walls.length)];
+    gr.addColorStop(0, '#80604a');
+    gr.addColorStop(0.4, c);
+    gr.addColorStop(1, c);
+    g.fillStyle = gr;
+    g.fillRect(x, top, w + 1, h + 10);
+    g.fillStyle = '#e2cfa9';
+    g.fillRect(x, top - 4, w, 5);
+    for (let y = top + 16; y < BASE - 96; y += 28)
+      for (let k = x + 9; k < x + w - 12; k += 18) {
+        g.fillStyle = r() > 0.15 ? '#4a3427' : '#f0c27a';
+        g.beginPath();
+        g.roundRect(k, y, 9, 15, [5, 5, 0, 0]);
+        g.fill();
+      }
+    x += w;
+  }
+  for (const [cx, w, h] of [[120, 24, 250], [160, 16, 196], [372, 28, 280]] as const) {
+    const gr = g.createLinearGradient(cx - w, 0, cx + w, 0);
+    gr.addColorStop(0, '#7b4a37');
+    gr.addColorStop(1, '#d99a6c');
+    g.fillStyle = gr;
+    g.beginPath();
+    g.moveTo(cx - w, BASE - 74);
+    g.lineTo(cx - w, BASE - 74 - h * 0.35);
+    g.bezierCurveTo(cx - w * 0.9, BASE - 74 - h * 0.7, cx - w * 0.3, BASE - 74 - h * 0.88, cx, BASE - 74 - h);
+    g.bezierCurveTo(cx + w * 0.3, BASE - 74 - h * 0.88, cx + w * 0.9, BASE - 74 - h * 0.7, cx + w, BASE - 74 - h * 0.35);
+    g.lineTo(cx + w, BASE - 74);
+    g.fill();
+    g.strokeStyle = '#5b3a2a';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(cx, BASE - 74 - h);
+    g.lineTo(cx, BASE - 102 - h);
+    g.stroke();
+    g.fillStyle = '#e0701c';
+    g.beginPath();
+    g.moveTo(cx, BASE - 102 - h);
+    g.lineTo(cx + 24, BASE - 94 - h);
+    g.lineTo(cx, BASE - 86 - h);
+    g.fill();
+  }
+  for (let i = 0; i < 10; i++) {
+    g.fillStyle = i % 2 ? '#a98d6c' : '#d9c19a';
+    g.fillRect(0, BASE - 80 + i * 8, 512, 9);
+  }
+  const cloth = ['#e0701c', '#b4302b', '#e7dfcd', '#d8a52b', '#3f6f91'];
+  for (let i = 0; i < 46; i++) {
+    g.fillStyle = cloth[Math.floor(r() * cloth.length)];
+    const y = BASE - 70 + Math.floor(r() * 7) * 8;
+    const px = r() * 500;
+    g.fillRect(px, y - 12, 5, 12);
+    g.fillStyle = '#4c3022';
+    g.fillRect(px + 1, y - 16, 3, 4);
+  }
+  for (const u of [60, 226, 300, 452]) {
+    g.fillStyle = cloth[u % 5];
+    g.beginPath();
+    g.ellipse(u, BASE - 62, 24, 11, 0, Math.PI, 0);
+    g.fill();
+    g.fillStyle = '#5b4331';
+    g.fillRect(u - 1, BASE - 62, 2, 24);
+  }
+}
+
+function block(g: CanvasRenderingContext2D, r: () => number, x: number, w: number, h: number, dark: string, light: string, lit: number, dx = 11, dy = 13) {
+  const gr = g.createLinearGradient(x, 0, x + w, 0);
+  gr.addColorStop(0, dark);
+  gr.addColorStop(0.35, dark);
+  gr.addColorStop(0.42, light);
+  gr.addColorStop(1, light);
+  g.fillStyle = gr;
+  g.fillRect(x, BASE - h, w, h);
+  for (let y = BASE - h + 8; y < BASE - 8; y += dy)
+    for (let k = x + 5; k < x + w - 6; k += dx) {
+      g.fillStyle = r() < lit ? '#ffd58c' : 'rgba(34,46,58,.62)';
+      g.fillRect(k, y, dx * 0.56, dy * 0.55);
+    }
+}
+
+/** The skyline: glass and concrete towers, one still under its crane. */
+function towers(g: CanvasRenderingContext2D, r: () => number) {
+  block(g, r, 10, 70, 190, '#6f6c6a', '#b3a798', 0.16);
+  block(g, r, 92, 62, 372, '#5b6b78', '#a9b7bd', 0.14, 9, 11);
+  block(g, r, 168, 80, 262, '#76695f', '#c9b196', 0.18);
+  block(g, r, 262, 56, 440, '#4f6272', '#9db4c0', 0.12, 9, 11);
+  block(g, r, 330, 76, 310, '#786f68', '#c4b5a0', 0.16);
+  block(g, r, 420, 78, 222, '#66717a', '#b5bcbc', 0.18);
+  g.fillStyle = '#5b6b78';
+  g.beginPath();
+  g.moveTo(92, BASE - 372);
+  g.lineTo(154, BASE - 400);
+  g.lineTo(154, BASE - 372);
+  g.fill();
+  g.fillRect(288, BASE - 470, 3, 32);
+  g.strokeStyle = '#b5792c';
+  g.lineWidth = 4;
+  g.beginPath();
+  g.moveTo(388, BASE - 308);
+  g.lineTo(388, BASE - 408);
+  g.moveTo(338, BASE - 396);
+  g.lineTo(482, BASE - 396);
+  g.moveTo(388, BASE - 412);
+  g.lineTo(470, BASE - 396);
+  g.stroke();
+}
+
+/** Old apartment blocks with balconies, water tanks and washing. */
+function flats(g: CanvasRenderingContext2D, r: () => number) {
+  for (const [x, w, h, d, l] of [[0, 150, 268, '#8f7a68', '#d8bf9b'], [156, 120, 350, '#78848a', '#bccacb'], [282, 130, 236, '#97705c', '#dba582'], [418, 92, 306, '#86806c', '#d1c8a6']] as const) {
+    block(g, r, x, w, h, d, l, 0.2, 20, 34);
+    for (let y = BASE - h + 28; y < BASE - 20; y += 34) {
+      g.fillStyle = 'rgba(50,40,34,.45)';
+      g.fillRect(x, y, w, 3);
+      for (let k = x + 4; k < x + w - 10; k += 20)
+        if (r() < 0.3) {
+          g.fillStyle = ['#c4452f', '#e7dfcd', '#2f6d8c', '#d8a02e', '#7a3b63'][Math.floor(r() * 5)];
+          g.fillRect(k, y - 9, 10, 11);
+        }
+    }
+    g.fillStyle = '#1f2529';
+    g.fillRect(x + w * 0.3, BASE - h - 20, 24, 20);
+    g.fillRect(x + w * 0.65, BASE - h - 28, 2, 28);
+  }
+}
+
+/** A street of small shops with painted boards and awnings. */
+function shops(g: CanvasRenderingContext2D, r: () => number) {
+  const paint = ['#c23b2b', '#1f6f8b', '#e0a526', '#2f7d4f', '#7c3d78'];
+  let x = 0;
+  for (let i = 0; i < 5; i++) {
+    const w = 102;
+    const h = 150 + r() * 90;
+    const l = ['#d7c3a2', '#b9cbc8', '#e0b493', '#cfc79f', '#d3b7b3'][i];
+    g.fillStyle = l;
+    g.fillRect(x, BASE - h, w, h);
+    g.fillStyle = 'rgba(40,30,25,.5)';
+    for (let k = 0; k < 3; k++) g.fillRect(x + 12 + k * 29, BASE - h + 18, 17, 26);
+    g.fillStyle = paint[i];
+    g.fillRect(x + 3, BASE - 112, w - 6, 30);
+    g.fillStyle = '#fff3d6';
+    for (let k = 0; k < 6; k++) g.fillRect(x + 16 + k * 12, BASE - 103, 8, 12);
+    g.fillStyle = '#2a211c';
+    g.fillRect(x + 6, BASE - 76, w - 12, 76);
+    g.fillStyle = 'rgba(255,200,110,.75)';
+    g.fillRect(x + 12, BASE - 68, w - 24, 34);
+    for (let k = 0; k < 8; k++) {
+      g.fillStyle = k % 2 ? '#f0e4c8' : paint[(i + 2) % 5];
+      g.beginPath();
+      g.moveTo(x + 3 + k * 12, BASE - 82);
+      g.lineTo(x + 15 + k * 12, BASE - 82);
+      g.lineTo(x + 15 + k * 12, BASE - 64);
+      g.lineTo(x + 3 + k * 12, BASE - 64);
+      g.fill();
+    }
+    for (let k = 0; k < 2; k++) {
+      const px = x + 18 + r() * 66;
+      g.fillStyle = paint[Math.floor(r() * 5)];
+      g.fillRect(px, BASE - 42, 11, 28);
+      g.fillStyle = '#4c3022';
+      g.fillRect(px + 2, BASE - 52, 7, 10);
+      g.fillRect(px + 1, BASE - 14, 9, 14);
+    }
+    x += w;
+  }
+}
+
+/** A black-and-yellow taxi and an auto-rickshaw. */
+function traffic(g: CanvasRenderingContext2D) {
+  const wheel = (x: number, s: number) => {
+    g.fillStyle = '#14110f';
+    g.beginPath();
+    g.arc(x, BASE - s, s, 0, 7);
+    g.fill();
+    g.fillStyle = '#9a958c';
+    g.beginPath();
+    g.arc(x, BASE - s, s * 0.45, 0, 7);
+    g.fill();
+  };
+  g.fillStyle = '#1d1c1b';
+  g.beginPath();
+  g.roundRect(30, BASE - 52, 226, 40, 10);
+  g.fill();
+  g.fillStyle = '#e9b01e';
+  g.beginPath();
+  g.moveTo(82, BASE - 50);
+  g.lineTo(104, BASE - 86);
+  g.lineTo(188, BASE - 86);
+  g.lineTo(214, BASE - 50);
+  g.fill();
+  g.fillStyle = '#26343c';
+  g.fillRect(108, BASE - 78, 34, 24);
+  g.fillRect(150, BASE - 78, 34, 24);
+  wheel(78, 17);
+  wheel(210, 17);
+  g.fillStyle = '#2f7d4f';
+  g.beginPath();
+  g.roundRect(336, BASE - 50, 130, 36, 8);
+  g.fill();
+  g.fillStyle = '#ecbb28';
+  g.beginPath();
+  g.moveTo(338, BASE - 48);
+  g.lineTo(344, BASE - 98);
+  g.quadraticCurveTo(400, BASE - 110, 440, BASE - 92);
+  g.lineTo(462, BASE - 48);
+  g.fill();
+  g.fillStyle = '#2a211c';
+  g.fillRect(356, BASE - 88, 36, 44);
+  g.fillRect(402, BASE - 86, 32, 36);
+  wheel(364, 13);
+  wheel(446, 13);
+}
+
+/** A mother elephant and her calf. */
+function elephants(g: CanvasRenderingContext2D, r: () => number) {
+  const one = (x: number, k: number) => {
+    g.save();
+    g.translate(x, BASE);
+    g.scale(k, k);
+    g.fillStyle = '#413b38';
+    for (const lx of [-72, 46]) g.fillRect(lx, -66, 26, 66);
+    const gr = g.createLinearGradient(0, -170, 0, -20);
+    gr.addColorStop(0, '#8d8078');
+    gr.addColorStop(1, '#4b4441');
+    g.fillStyle = gr;
+    for (const lx of [-96, 22]) g.fillRect(lx, -72, 30, 72);
+    g.beginPath();
+    g.moveTo(-106, -70);
+    g.bezierCurveTo(-118, -150, -60, -178, 0, -168);
+    g.bezierCurveTo(30, -190, 80, -186, 94, -150);
+    g.bezierCurveTo(104, -116, 102, -60, 112, -22);
+    g.bezierCurveTo(116, -8, 130, -10, 132, -20);
+    g.lineTo(138, -16);
+    g.bezierCurveTo(136, 6, 104, 6, 98, -14);
+    g.bezierCurveTo(88, -50, 84, -76, 72, -92);
+    g.bezierCurveTo(50, -54, -80, -44, -106, -70);
+    g.fill();
+    g.fillStyle = '#5d5450';
+    g.beginPath();
+    g.moveTo(30, -166);
+    g.bezierCurveTo(-8, -166, -8, -96, 28, -84);
+    g.bezierCurveTo(48, -100, 54, -140, 30, -166);
+    g.fill();
+    g.strokeStyle = '#efe5cf';
+    g.lineWidth = 6;
+    g.beginPath();
+    g.moveTo(84, -92);
+    g.quadraticCurveTo(98, -72, 122, -78);
+    g.stroke();
+    g.fillStyle = '#17120f';
+    g.beginPath();
+    g.arc(74, -138, 3, 0, 7);
+    g.fill();
+    g.strokeStyle = '#4b4441';
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(-106, -120);
+    g.quadraticCurveTo(-120, -90, -114, -62);
+    g.stroke();
+    g.restore();
+  };
+  one(176, 1.05);
+  one(390, 0.56);
+  clump(g, r, 256, BASE - 8, 230, 13, LUSH, 900, 3.5);
+}
+
+/** A bullock cart loaded with hay, and two women carrying water pots. */
+function cart(g: CanvasRenderingContext2D) {
+  const hay = g.createRadialGradient(130, BASE - 130, 8, 120, BASE - 100, 84);
+  hay.addColorStop(0, '#e0c07a');
+  hay.addColorStop(1, '#94713a');
+  g.fillStyle = hay;
+  g.beginPath();
+  g.moveTo(46, BASE - 62);
+  g.bezierCurveTo(40, BASE - 150, 196, BASE - 156, 196, BASE - 62);
+  g.fill();
+  g.fillStyle = '#5a3d27';
+  g.fillRect(44, BASE - 64, 232, 9);
+  g.strokeStyle = '#4a2f1d';
+  g.lineWidth = 7;
+  g.beginPath();
+  g.arc(122, BASE - 40, 37, 0, 7);
+  g.stroke();
+  g.lineWidth = 3;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI;
+    g.beginPath();
+    g.moveTo(122 - Math.cos(a) * 36, BASE - 40 - Math.sin(a) * 36);
+    g.lineTo(122 + Math.cos(a) * 36, BASE - 40 + Math.sin(a) * 36);
+    g.stroke();
+  }
+  g.fillStyle = '#e8dfcd';
+  g.beginPath();
+  g.moveTo(228, BASE - 66);
+  g.bezierCurveTo(244, BASE - 94, 262, BASE - 70, 306, BASE - 72);
+  g.lineTo(326, BASE - 88);
+  g.lineTo(346, BASE - 72);
+  g.lineTo(340, BASE - 58);
+  g.lineTo(318, BASE - 56);
+  g.lineTo(308, BASE - 32);
+  g.lineTo(306, BASE);
+  g.lineTo(297, BASE);
+  g.lineTo(294, BASE - 32);
+  g.lineTo(246, BASE - 32);
+  g.lineTo(243, BASE);
+  g.lineTo(234, BASE);
+  g.fill();
+  g.strokeStyle = '#3b2a20';
+  g.lineWidth = 4;
+  g.beginPath();
+  g.moveTo(326, BASE - 86);
+  g.quadraticCurveTo(318, BASE - 104, 330, BASE - 112);
+  g.stroke();
+  for (const [x, sari] of [[408, '#b3352f'], [454, '#2f7d6b']] as const) {
+    g.fillStyle = sari;
+    g.beginPath();
+    g.moveTo(x, BASE - 82);
+    g.bezierCurveTo(x + 15, BASE - 76, x + 13, BASE - 30, x + 17, BASE);
+    g.lineTo(x - 16, BASE);
+    g.bezierCurveTo(x - 12, BASE - 30, x - 14, BASE - 76, x, BASE - 82);
+    g.fill();
+    g.beginPath();
+    g.arc(x, BASE - 90, 10, 0, 7);
+    g.fill();
+    g.fillStyle = '#5a3826';
+    g.beginPath();
+    g.arc(x + 3, BASE - 89, 7, 0, 7);
+    g.fill();
+    g.fillStyle = '#b87333';
+    g.beginPath();
+    g.ellipse(x, BASE - 110, 13, 11, 0, 0, 7);
+    g.fill();
+    g.fillRect(x - 6, BASE - 125, 12, 6);
+  }
+}
+
 export function paintSprites(): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   cv.width = CELL * SPRITES;
-  cv.height = CELL;
+  cv.height = CELL * ROWS;
   const g = cv.getContext('2d')!;
   const at = (i: number, f: (r: () => number) => void) => {
     g.save();
-    g.translate(i * CELL, 0);
+    g.translate((i % SPRITES) * CELL, Math.floor(i / SPRITES) * CELL);
     g.beginPath();
     g.rect(4, 0, CELL - 8, CELL);
     g.clip();
@@ -299,10 +988,59 @@ export function paintSprites(): HTMLCanvasElement {
   at(5, (r) => temple(g, r));
   at(6, (r) => fieldLife(g, r));
   at(7, () => pole(g));
+  at(8, () => boat(g));
+  at(9, () => camel(g));
+  at(10, (r) => fort(g, r));
+  at(11, (r) => boulders(g, r));
+  at(12, (r) => gopuram(g, r));
+  at(13, (r) => teaPickers(g, r));
+  at(14, (r) => hut(g, r));
+  at(15, (r) => {
+    pine(g, r, 150, 400, 78);
+    pine(g, r, 300, 450, 88);
+    pine(g, r, 416, 300, 62);
+  });
+  at(16, (r) => ghat(g, r));
+  at(17, (r) => towers(g, r));
+  at(18, (r) => flats(g, r));
+  at(19, (r) => shops(g, r));
+  at(20, () => traffic(g));
+  at(21, (r) => sal(g, r));
+  at(22, (r) => elephants(g, r));
+  at(23, () => cart(g));
   return cv;
 }
 
+/** The country outside the window. The numbers are used by the shader. */
+export const LAND = { plains: 0, paddy: 1, coast: 2, desert: 3, tea: 4, deccan: 5, mountains: 6, river: 7, city: 8, forest: 9, village: 10 } as const;
+
+/** Where the train goes: each board, and the land around it. Neighbours always differ. */
+export const TOUR: { id: string; name: string; land: number }[] = [
+  { id: 'NDLS', name: 'New Delhi', land: LAND.plains },
+  { id: 'HW', name: 'Haridwar Jn', land: LAND.mountains },
+  { id: 'BSB', name: 'Varanasi Jn', land: LAND.river },
+  { id: 'MMCT', name: 'Mumbai Central', land: LAND.city },
+  { id: 'BHP', name: 'Bolpur', land: LAND.village },
+  { id: 'JBP', name: 'Jabalpur', land: LAND.forest },
+  { id: 'JP', name: 'Jaipur Jn', land: LAND.desert },
+  { id: 'PURI', name: 'Puri', land: LAND.coast },
+  { id: 'GHY', name: 'Guwahati', land: LAND.tea },
+  { id: 'MDU', name: 'Madurai Jn', land: LAND.deccan },
+  { id: 'HWH', name: 'Howrah Jn', land: LAND.paddy },
+];
+
 const HINDI: Record<string, string> = {
+  NDLS: 'नई दिल्ली',
+  HWH: 'हावड़ा जं.',
+  HW: 'हरिद्वार जं.',
+  BHP: 'बोलपुर',
+  JBP: 'जबलपुर',
+  GHY: 'गुवाहाटी',
+  MMCT: 'मुंबई सेंट्रल',
+  BSB: 'वाराणसी जं.',
+  PURI: 'पुरी',
+  JP: 'जयपुर जं.',
+  MDU: 'मदुरै जं.',
   KOTA: 'कोटा जं.',
   RTM: 'रतलाम जं.',
   BRC: 'वडोदरा जं.',

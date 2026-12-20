@@ -1,4 +1,4 @@
-import { paintBoard, paintSprites, SPRITES } from './sprites';
+import { paintBoard, paintSprites, ROWS, SPRITES, TOUR } from './sprites';
 
 export interface Rect {
   x: number;
@@ -26,6 +26,7 @@ precision highp float;
 precision highp int;
 uniform vec2 uRes; uniform vec4 uView; uniform vec4 uWin[2];
 uniform float uCam, uVel, uT, uFog, uSun, uTrain; uniform vec2 uBoard;
+uniform vec3 uLand; // land behind, land ahead, how far the new one has come
 uniform sampler2D uSpr, uBrd, uWipe;
 out vec4 o;
 const float HZ=-.07, F=.95, EYE=2.9;
@@ -38,7 +39,11 @@ float n1(float x){ float i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(h11(
 float fbm(vec2 p){ float s=0.,a=.5; for(int i=0;i<4;i++){ s+=a*n2(p); p=p*2.03+17.1; a*=.5; } return s; }
 float ridge(float x){ return n1(x)*.55+n1(x*2.3+9.)*.27+n1(x*5.1+3.)*.12+n1(x*13.)*.05; }
 
+// Sharp crests, for the high mountains.
+float crag(float x){ float s=0.,a=.5; for(int i=0;i<6;i++){ s+=a*(1.-abs(n1(x)*2.-1.)); x=x*2.07+3.7; a*=.42; } return s; }
+
 float fg;
+int LA,LB; float M; // the two lands at this pixel and their mix
 vec3 skyTop,skyHor,amb,fogC; float dens;
 
 vec3 veil(vec3 c,float z,vec2 p){
@@ -46,8 +51,39 @@ vec3 veil(vec3 c,float z,vec2 p){
   return mix(c,fogC,1.-exp(-z*dens*w));
 }
 
+// Lands: 0 plains, 1 paddy, 2 coast, 3 desert, 4 tea hills, 5 Deccan, 6 mountains, 7 river, 8 city, 9 forest, 10 village.
+// Sprites: 0 tree, 1 acacia, 2 palms, 3 shrubs, 4 house, 5 temple, 6 field life, 7 pole,
+//          8 boat, 9 camel, 10 fort, 11 boulders, 12 gopuram, 13 tea pickers, 14 hut, 15 pines,
+//          16 ghats, 17 towers, 18 flats, 19 shops, 20 traffic, 21 sal trees, 22 elephants, 23 bullock cart.
+float thing(float q,int mode,int L){
+  if(L==6){ if(mode==0) return q<.62?15.:q<.86?3.:0.; if(mode==1) return q<.7?15.:q<.86?4.:0.; return q<.85?15.:4.; }
+  if(L==7){ if(mode==0) return q<.7?3.:2.; if(mode==1) return 8.; if(mode==3) return 16.; return q<.6?0.:q<.85?2.:5.; }
+  if(L==8){ if(mode==0) return q<.66?20.:q<.8?0.:7.; if(mode==1) return q<.62?19.:q<.9?18.:0.; if(mode==3) return q<.6?18.:17.; return 17.; }
+  if(L==9){ if(mode==0) return q<.42?21.:q<.7?0.:q<.9?3.:22.; if(mode==1) return q<.45?21.:q<.95?0.:22.; return q<.4?21.:0.; }
+  if(L==10){ if(mode==0) return q<.3?23.:q<.52?14.:q<.7?6.:q<.86?0.:3.; if(mode==1) return q<.4?14.:q<.58?4.:q<.82?0.:q<.93?2.:5.; return q<.5?0.:q<.68?4.:q<.86?14.:2.; }
+  if(L==1){ if(mode==0) return q<.34?2.:q<.6?3.:q<.74?14.:q<.86?6.:q<.95?0.:7.;
+    if(mode==1) return q<.34?2.:q<.6?14.:q<.86?0.:3.; return q<.45?0.:q<.85?2.:3.; }
+  if(L==2){ if(mode==0) return q<.8?2.:3.; if(mode==1) return 8.; return 2.; }
+  if(L==3){ if(mode==0) return q<.36?1.:q<.7?3.:9.; if(mode==1) return q<.34?1.:q<.6?9.:q<.88?3.:4.; return q<.34?1.:q<.78?3.:10.; }
+  if(L==4){ if(mode==0) return q<.5?13.:0.; if(mode==1) return q<.5?0.:q<.82?13.:q<.94?4.:2.; return q<.86?0.:2.; }
+  if(L==5){ if(mode==0) return q<.34?11.:q<.58?1.:q<.84?3.:2.; if(mode==1) return q<.34?11.:q<.5?1.:q<.66?2.:q<.78?12.:q<.9?4.:0.; return q<.4?11.:q<.68?0.:q<.84?1.:3.; }
+  if(mode==0) return q<.3?3.:q<.5?1.:q<.64?6.:q<.82?0.:q<.93?2.:7.;
+  if(mode==1) return q<.26?0.:q<.44?2.:q<.56?1.:q<.74?4.:q<.88?5.:q<.95?3.:6.;
+  return q<.42?0.:q<.6?2.:q<.76?4.:q<.89?3.:5.;
+}
+
 // One row of roadside things at depth z. S = size of one sprite cell in metres.
-vec4 row(vec2 p,float z,float S,float seed,float keep,int mode){
+vec4 rowOf(vec2 p,float z,float S,float seed,float keep,int mode,int L){
+  if(L==2) keep=z>600.?.97:z>400.?0.:z>80.?.22:z>40.?.62:keep; // open water
+  else if(L==3) keep*=z>200.?.42:.75;
+  else if(L==4) keep*=z>200.?.8:.95;
+  else if(L==6) keep=z>200.?.95:keep*1.1;
+  else if(L==7){ keep=z>200.?.97:z>40.?.26:.22; if(z>200.&&z<300.){ mode=3; keep=1.; S*=1.6; } else if(z>40.&&z<200.) mode=1; } // boats midstream, ghats beyond
+  else if(L==8){ keep=z>80.?1.:z>40.?.5:.42; if(z>400.) S*=z>600.?4.8:3.3; else if(z>200.) S*=2.; else if(z>140.) S*=1.5; if(z>140.&&z<300.) mode=3; }
+  else if(L==9) { keep=z>80.?1.:z>40.?.95:.6; S*=z>200.?.62:z>80.?.72:.8; }
+  else if(L==10) keep=z>80.?.92:z>40.?.8:.24;
+  if(keep<=0.) return vec4(0);
+  if(L==2&&mode==2&&z<400.) mode=1;
   float y=EYE+(p.y-HZ)*z/F;
   if(y<0.||y>S*.975) return vec4(0);
   float lod=max(0.,log2(512./(S*F/z*uView.w)));
@@ -56,20 +92,30 @@ vec4 row(vec2 p,float z,float S,float seed,float keep,int mode){
     float wx=p.x*z/F+uCam+seed*331.+(N>1?(float(k)/float(N-1)-.5)*span:0.);
     float c=floor(wx/S), u=wx/S-c, h=h11(c*1.7+seed*13.);
     if(h>keep) continue;
-    float q=h11(c*3.1+seed*7.); float id;
-    if(mode==0) id=q<.3?3.:q<.5?1.:q<.64?6.:q<.82?0.:q<.93?2.:7.;
-    else if(mode==1) id=q<.26?0.:q<.44?2.:q<.56?1.:q<.74?4.:q<.88?5.:q<.95?3.:6.;
-    else id=q<.42?0.:q<.6?2.:q<.76?4.:q<.89?3.:5.;
-    if(id!=5.&&h11(c*5.3+seed)>.5) u=1.-u;
-    float sc=id==5.?1.:mix(1.,id==4.?1.2:1.95,pow(h11(c*9.1+seed),1.3));
+    float id=thing(h11(c*3.1+seed*7.),mode,L);
+    bool big=id==5.||id==10.||id==12.||(id>15.5&&id<19.5);
+    if(!big&&h11(c*5.3+seed)>.5) u=1.-u;
+    float sc=big?1.:(id==9.||id==13.||id==22.||id==23.)?(L==9?1.35:1.75):L==9?mix(1.,1.25,h11(c*9.1+seed)):mix(1.,id==4.?1.2:1.95,pow(h11(c*9.1+seed),1.3));
     float uu=.5+(u-.5+(h11(c*4.7+seed)-.5)*.5*(1.-1./sc))*sc, vv=(y/S)*sc+.0235;
-    if(uu<.01||uu>.99||vv>.99) continue;
-    acc+=textureLod(uSpr,vec2((id+uu)/${SPRITES}.,vv),lod);
+    if(uu<.01||uu>.99||vv>(id<8.?.99:.95)) continue;
+    acc+=textureLod(uSpr,vec2((mod(id,8.)+uu)/${SPRITES}.,(vv+${ROWS - 1}.-floor(id/8.))/${ROWS}.),lod);
   }
   return acc/float(N);
 }
+vec4 row(vec2 p,float z,float S,float seed,float keep,int mode){
+  vec4 a=M<1.?rowOf(p,z,S,seed,keep,mode,LA):vec4(0), b=M>0.?rowOf(p,z,S,seed,keep,mode,LB):vec4(0);
+  return mix(a,b,M);
+}
 
-vec3 ground(vec2 p,float z,float wx){
+vec3 water(vec2 p,float z,float wx){
+  float px=z/(F*uView.w);
+  float w=(n2(vec2(wx*.9+uT*.5,z*2.4-uT*.35))-.5)*exp(-px*1.2)+(n2(vec2(wx*.12,z*.35+uT*.12))-.5)*.7;
+  vec3 c=mix(skyHor*.94,skyTop*.8,clamp(.42+w*.5-z*.0006,0.,1.));
+  float gl=exp(-abs(p.x-.2)*(5.+z*.01))*smoothstep(.05,.4,w+.12);
+  return c/max(amb,vec3(.1))*.86+vec3(1.,.78,.45)*gl*.5;
+}
+
+vec3 groundOf(vec2 p,float z,float wx,int L){
   float px=z/(F*uView.w);                       // metres per pixel
   // Fields: long plots, each with its own crop. Winter: mustard in flower, young wheat, ploughed soil.
   float band=floor(log2(z/9.)*2.2), cell=floor((wx+band*37.)/(38.+30.*h11(band)));
@@ -78,16 +124,49 @@ vec3 ground(vec2 p,float z,float wx){
   vec3 mustard=mix(vec3(.60,.50,.10),vec3(.86,.70,.14),soft);
   vec3 soil=mix(vec3(.33,.25,.17),vec3(.47,.37,.26),soft);
   vec3 c=k<.56?mustard:k<.86?wheat:soil;
+  if(L==1) c=mix(vec3(.22,.40,.10),vec3(.45,.60,.17),soft);
+  if(L==3) c=mix(vec3(.62,.43,.25),vec3(.90,.69,.43),fbm(vec2(wx*.018,z*.05)));
+  if(L==4) c=mix(vec3(.12,.25,.09),vec3(.30,.45,.14),soft);
+  if(L==6) c=mix(vec3(.24,.33,.13),vec3(.46,.50,.22),soft);
+  if(L==7) c=mix(vec3(.50,.42,.29),vec3(.70,.61,.43),soft);
+  if(L==8) c=mix(vec3(.36,.34,.31),vec3(.54,.50,.45),soft);
+  if(L==9) c=mix(vec3(.12,.18,.08),vec3(.30,.34,.14),soft);
+  if(L==10) c=k<.34?mix(vec3(.50,.39,.26),vec3(.68,.55,.38),soft):k<.7?wheat*1.1:mustard;
+  if(L==5) c=k<.5?mix(vec3(.43,.25,.16),vec3(.62,.39,.25),soft):k<.78?mix(vec3(.27,.36,.13),vec3(.42,.48,.19),soft):mix(vec3(.56,.46,.24),vec3(.72,.60,.33),soft);
   float smear=1.+uVel*.3/max(z*.12,1.);
   float fine=exp(-px*7.), mid=exp(-px*1.6);
   float g=(n2(vec2(wx*9./smear,z*7.))-.5)*fine+(n2(vec2(wx*2.2/smear,z*1.5))-.5)*mid*.9+(fbm(vec2(wx*.16,z*.2))-.5)*.8;
   c*=1.+g*.8;
-  if(k<.56) c=mix(c,vec3(.28,.34,.11),smoothstep(.5,.75,n2(vec2(wx*1.4/smear,z*1.1)))*.55*mid);
+  if(L==0&&k<.56) c=mix(c,vec3(.28,.34,.11),smoothstep(.5,.75,n2(vec2(wx*1.4/smear,z*1.1)))*.55*mid);
   // Mud bunds between plots.
-  float fb=fract(log2(z/9.)*2.2); c=mix(c,vec3(.34,.33,.17),smoothstep(.07,.0,min(fb,1.-fb))*.8);
+  float fb=fract(log2(z/9.)*2.2), bund=smoothstep(.07,.0,min(fb,1.-fb));
+  // Some rice plots are flooded, with seedlings standing in the sky.
+  if(L==1&&k>.5){ float sd=smoothstep(.5,.8,n2(vec2(wx*3./smear,z*1.8)))*mid; c=mix(water(p,z,wx),vec3(.30,.46,.13),.12+sd*.6); }
+  // Wind ripples on the sand, scrub in the hollows.
+  if(L==3){ float rp=sin(z*2.6+n2(vec2(wx*.35,z*.4))*7.); c*=1.+rp*.07*fine; c=mix(c,vec3(.42,.38,.22),smoothstep(.62,.8,n2(vec2(wx*.6/smear,z*.5)))*.5*mid); bund=0.; }
+  // Tea: clipped bushes in long rows, dark paths between.
+  if(L==4){ float rw=abs(fract(z*.42+n2(vec2(wx*.05,z*.05))*2.2)-.5)*2.; c*=mix(1.,.5+.75*smoothstep(.0,.45,rw),exp(-px*2.5)); bund*=.35; }
+  if(L==7||L==8||L==9) bund=0.;
+  // Terraces stepping up to the foothills.
+  if(L==6){ float tr=fract(log2(z/9.)*3.6+n2(vec2(wx*.02,3.))*1.4); c*=.72+.5*tr; bund=0.; }
+  // A wide river: a sandy bank, the stream, and the other side.
+  if(L==7){ float sh=z+n2(vec2(wx*.05,7.))*7.+n2(vec2(wx*.4,5.))*1.5;
+    c=mix(c,water(p,z,wx),smoothstep(35.,36.5,sh)*smoothstep(252.,246.,z));
+    c=mix(c,vec3(.92,.90,.84),smoothstep(1.,.0,abs(sh-36.-.6*sin(uT*.6+wx*.07)))*.45); }
+  // A road beside the line, with its white dashes and kerb.
+  if(L==8){ float rd=smoothstep(19.5,20.,z)*smoothstep(38.,37.4,z); c=mix(c,vec3(.17,.17,.18)*(1.+g*.4),rd);
+    c=mix(c,vec3(.86,.84,.78),smoothstep(.32,.2,abs(z-28.5))*step(.5,fract(wx/7.))*.8);
+    c=mix(c,mix(vec3(.85,.72,.2),vec3(.12),step(.5,fract(wx/1.6))),smoothstep(.5,.3,abs(z-38.2))*.8); }
+  c=mix(c,L==5?vec3(.34,.22,.13):vec3(.34,.33,.17),bund*.8);
+  // Coast: a strip of sand, then the lagoon.
+  if(L==2){ float sh=z+n2(vec2(wx*.03,2.))*16.+n2(vec2(wx*.3,5.))*2.;
+    vec3 sand=mix(vec3(.66,.55,.38),vec3(.86,.76,.56),soft)*(1.+g*.4);
+    c=mix(mix(c*vec3(.55,.9,.7),sand,smoothstep(26.,36.,sh)),water(p,z,wx),smoothstep(60.,62.,sh));
+    c=mix(c,vec3(.95,.93,.88),smoothstep(1.6,.0,abs(sh-62.-sin(uT*.6+wx*.05)))*.7); }
   // Rough grass, then the ballast and rails of the next track.
   float verge=smoothstep(15.5,12.,z+n2(vec2(wx*.7,3.))*2.2);
   vec3 grass=mix(vec3(.27,.28,.14),vec3(.52,.47,.25),n2(vec2(wx*1.6/smear,z*2.6)));
+  if(L==1||L==4||L==2||L==9||L==6) grass*=vec3(.78,1.08,.75); if(L==3) grass=mix(grass,vec3(.74,.55,.34),.75); if(L==8) grass=mix(grass,vec3(.42,.39,.34),.6); if(L==5) grass=mix(grass,vec3(.56,.31,.18),.5);
   c=mix(c,grass*(1.+(n2(vec2(wx*12./smear,z*9.))-.5)*.6),verge);
   float bal=smoothstep(9.7,9.3,z+.3*n2(vec2(wx,1.)));
   vec3 stone=vec3(.40,.37,.34)*(.75+.5*n2(vec2(wx*11./smear,z*11.)));
@@ -98,6 +177,13 @@ vec3 ground(vec2 p,float z,float wx){
     c=mix(c,vec3(.30,.21,.16),smoothstep(.16,.10,d)); c=mix(c,vec3(.78,.76,.74),smoothstep(.06,.03,d)); }
   return c;
 }
+vec3 ground(vec2 p,float z,float wx){
+  if(M<=0.) return groundOf(p,z,wx,LA); if(M>=1.) return groundOf(p,z,wx,LB);
+  return mix(groundOf(p,z,wx,LA),groundOf(p,z,wx,LB),M);
+}
+// Height of the far and near hills, as a share of the Aravallis, and how green they are.
+vec3 hills(int L){ return L==1?vec3(.12,.0,.3):L==2?vec3(.45,.0,.3):L==3?vec3(.75,.55,0.):L==4?vec3(1.25,2.3,1.):L==5?vec3(1.1,1.25,.15):L==6?vec3(1.,1.25,.8):L==7?vec3(.4,0.,.3):L==8?vec3(.5,.3,0.):L==9?vec3(1.2,1.9,1.):L==10?vec3(.5,.3,.2):vec3(1.,1.,0.); }
+vec3 tint(int L){ return L==1?vec3(.97,1.01,1.):L==2?vec3(.95,1.,1.05):L==3?vec3(1.06,.99,.90):L==4?vec3(.94,1.01,1.02):L==5?vec3(1.03,.99,.95):L==6?vec3(.93,.99,1.06):L==8?vec3(1.,.98,.97):L==9?vec3(.96,1.01,.97):vec3(1.); }
 
 void over(inout vec3 c,vec4 s,float z,vec2 p){ if(s.a>.002){ vec3 k=veil(s.rgb/s.a*amb,z,p); c=mix(c,k,s.a); } }
 
@@ -108,6 +194,10 @@ void main(){
   vec2 p=vec2(fc.x-uView.x-uView.z*.5,uView.y+uView.w*.5-fc.y)/uView.w;
   p.y+=sin(uT*9.)*.0007*min(uVel,14.)/14.;
 
+  // The next land arrives from the direction of travel.
+  LA=int(uLand.x+.5); LB=int(uLand.y+.5);
+  float ed0=mix(3.,-1.9,uLand.z); M=smoothstep(ed0,ed0+.9,p.x);
+
   // Where a finger has wiped the glass you can see out.
   float wp=texture(uWipe,vec2(fc.x/uRes.x,1.-fc.y/uRes.y)).a;
   wp=smoothstep(.22,.62,wp+(n2(fc/uView.w*26.)-.5)*.22);
@@ -117,6 +207,7 @@ void main(){
   skyTop=mix(vec3(.035,.06,.11),mix(vec3(.36,.49,.61),vec3(.36,.58,.78),day),lit);
   skyHor=mix(vec3(.10,.14,.20),mix(vec3(.96,.74,.53),vec3(.84,.90,.91),day),lit);
   amb=mix(vec3(.16,.20,.29),mix(vec3(1.02,.87,.72),vec3(1.08,1.06,1.),day),lit);
+  { vec3 tn=mix(tint(LA),tint(LB),smoothstep(0.,1.,uLand.z)); skyTop*=tn; skyHor*=tn; amb*=mix(vec3(1.),tn,.6); }
   fogC=mix(skyHor,vec3(dot(skyHor,vec3(.33)))*vec3(1.,1.,1.02),.35+.35*fg)*mix(1.,.94,fg);
   dens=mix(.0011,.052,fg*fg*.75+fg*.25);
 
@@ -132,14 +223,27 @@ void main(){
   c=mix(c,max(c,vec3(1.,.95,.80)),smoothstep(.036,.030,sd)*sunOn);
   c=mix(c,fogC,fg*exp(-max(e,0.)*mix(5.,1.1,fg)));
 
-  // Aravalli ridges.
+  // Hills on the horizon.
+  vec3 hl=mix(hills(LA),hills(LB),M); float sn=mix(LA==6?1.:0.,LB==6?1.:0.,M);
   for(int i=0;i<2;i++){
-    float z=i==0?3400.:1700., hm=i==0?330.:150.;
-    float r=ridge((p.x*z/F+uCam)/(i==0?900.:620.)+float(i)*40.);
-    float top=HZ+F*(hm*r*r*1.5)/z;
+    float z=i==0?3400.:1700., hm=i==0?330.*hl.x:150.*hl.y;
+    float hx=(p.x*z/F+uCam)/(i==0?900.:620.)+float(i)*40.;
+    float r=mix(ridge(hx),n1(hx*.8+.5)*.75+n1(hx*2.6)*.22+n1(hx*7.)*.06+n1(hx*31.)*.018,hl.z*hl.z); // green hills are rounder
+    float cr=0., hg=hm*r*r*1.5;
+    if(i==0&&sn>0.){ cr=crag(hx*.62); hg=mix(hg,330.*(.35+3.3*cr*cr),sn); }
+    float top=HZ+F*hg/z;
     float m=smoothstep(top+.0015,top-.0015,p.y)*step(-.001,e);
     vec3 hc=mix(skyHor,skyTop*.72,i==0?.45:.72)*mix(1.,.9,n2(p*vec2(60.,90.)));
-    hc=mix(hc,fogC,1.-exp(-z*dens*.55));
+    hc=mix(hc,mix(hc,vec3(.26,.38,.22)*amb,.62)*(.62+.75*fbm(vec2(hx*16.+p.y*30.,p.y*70.))),hl.z*float(i));
+    if(i==0&&sn>0.){ // snow above, blue rock below, the sun on one side of every crest
+      float al=e/max(top-HZ,.001), f1=fbm(vec2(hx*7.,p.y*24.));
+      vec2 q=vec2(hx*4.2,p.y*7.); float w=(f1-.5)*.5;
+      float face=fbm(vec2(q.x+q.y*1.7+w,q.y*.6))-fbm(vec2(q.x-q.y*1.7+w+9.,q.y*.6)); // gullies fan out downhill
+      float lee=smoothstep(-.10,.12,face+(crag(hx*.62+.05)-cr)*1.2);
+      vec3 rock=mix(vec3(.30,.36,.47),vec3(.52,.47,.47),lee), snow=mix(vec3(.60,.68,.82),vec3(1.05,.93,.82),lee);
+      vec3 mt=mix(rock,snow,smoothstep(.22,.58,al+(f1-.5)*.8+face*.5))*mix(vec3(.35),vec3(1.),lit);
+      hc=mix(hc,mt,sn); }
+    hc=mix(hc,fogC,1.-exp(-z*dens*.55*(i==0?mix(1.,.05,sn):mix(1.,.22,hl.z*hl.z))));
     c=mix(c,hc,m);
   }
 
@@ -219,7 +323,9 @@ void main(){
 
 const CRUISE = 13; // m/s
 const PASSING = 6; // m/s through a station
-const BETWEEN_STATIONS = 460; // m of fields before the board comes round again
+const BETWEEN_STATIONS = 120; // m of country after a board before the next one is set up
+const NEW_LAND = 30; // m after a board, the next land starts to arrive ...
+const LAND_CHANGE = 95; // ... and over this many m it fills the window
 
 export class SceneRenderer {
   private gl: WebGL2RenderingContext;
@@ -230,6 +336,10 @@ export class SceneRenderer {
   private vel = 0;
   private board = 575; // first seen once the opening fog has cleared
   private oldBoard = -1e6;
+  private tour = 0;
+  private leaving = true; // the board ahead or just passed is the current city's
+  private sign: [id: string, name: string] = [TOUR[0].id, TOUR[0].name];
+  private land = { from: TOUR[0].land, to: TOUR[0].land, start: 0 };
   private stop: { from: number; d: number; v: number; T: number; t: number } | null = null;
   private train = 1e4; // metres to the front of the train on the next track
   private nextTrain = 19; // seconds
@@ -271,10 +381,10 @@ export class SceneRenderer {
     const a = gl.getAttribLocation(p, 'a');
     gl.enableVertexAttribArray(a);
     gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
-    for (const n of ['uRes', 'uView', 'uWin', 'uCam', 'uVel', 'uT', 'uFog', 'uSun', 'uBoard', 'uTrain', 'uSpr', 'uBrd', 'uWipe']) this.u[n] = gl.getUniformLocation(p, n);
+    for (const n of ['uRes', 'uView', 'uWin', 'uCam', 'uVel', 'uT', 'uFog', 'uSun', 'uBoard', 'uLand', 'uTrain', 'uSpr', 'uBrd', 'uWipe']) this.u[n] = gl.getUniformLocation(p, n);
     this.upload(gl.createTexture()!, 0, paintSprites());
     this.boardTex = gl.createTexture()!;
-    this.setStation('', '');
+    this.repaintSign();
     gl.uniform1i(this.u.uSpr, 0);
     gl.uniform1i(this.u.uBrd, 1);
     gl.uniform1i(this.u.uWipe, 2);
@@ -297,15 +407,31 @@ export class SceneRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   }
 
-  setStation(id: string, name: string) {
-    this.upload(this.boardTex, 1, paintBoard(id, name));
+  /** Also called once the web font is in. */
+  repaintSign() {
+    this.upload(this.boardTex, 1, paintBoard(...this.sign));
   }
 
-  /** Let the station board go past the window once. */
-  passStation() {
+  /** Let one station board go past the window. `picked` shows a station the traveller chose. */
+  passStation(picked?: [id: string, name: string]) {
     if (this.stop) return;
     this.oldBoard = this.board;
     this.board = this.cam + 62;
+    if (picked) {
+      this.sign = picked;
+      this.repaintSign();
+    }
+  }
+
+  /** Leave this city: from here on the country and the next board belong to the next one. */
+  private nextCity() {
+    const from = this.land.to;
+    this.tour = (this.tour + 1) % TOUR.length;
+    const { id, name, land } = TOUR[this.tour];
+    this.land = { from, to: land, start: this.cam };
+    this.sign = [id, name];
+    this.repaintSign(); // the old board is out of sight by now
+    this.leaving = false;
   }
 
   /** Clear the mist along a stroke. Positions and radius are fractions of the canvas. */
@@ -377,7 +503,11 @@ export class SceneRenderer {
       this.vel = dt > 0 ? Math.max(0, (at - this.cam) / dt) : 0;
       this.cam = at;
     } else {
-      if (this.cam - this.board > BETWEEN_STATIONS) this.passStation();
+      if (this.leaving && this.cam - this.board > NEW_LAND) this.nextCity();
+      if (this.cam - this.board > BETWEEN_STATIONS) {
+        this.passStation();
+        this.leaving = true;
+      }
       const near = this.board - this.cam;
       const target = !s.moving ? 0 : near > -14 && near < 34 ? PASSING : CRUISE;
       this.vel = this.first ? target : this.vel + (target - this.vel) * (1 - Math.exp(-dt / 1.6));
@@ -399,6 +529,7 @@ export class SceneRenderer {
     gl.uniform1f(this.u.uFog, this.fog);
     gl.uniform1f(this.u.uSun, this.sun);
     gl.uniform2f(this.u.uBoard, this.board, this.oldBoard);
+    gl.uniform3f(this.u.uLand, this.land.from, this.land.to, Math.min(1, (this.cam - this.land.start) / LAND_CHANGE));
     gl.uniform1f(this.u.uTrain, this.train);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     // Where the nearest mast is on screen, so its shadow can cross the coach with it.

@@ -1,4 +1,4 @@
-import type { Injection, Scenario, TripInput } from '../../../frontend/src/types';
+import type { BoardTrain, Injection, Scenario, Service, TrainInfo, TripInput } from '../../../frontend/src/types';
 
 export type { Injection, Scenario, TripInput };
 
@@ -13,9 +13,43 @@ export interface TripRecord {
   anchorRealMs: number; // wall clock (ms) when the sim clock was last pinned
   anchorClock: number; // sim minute at that moment
   injections: Injection[];
+  live?: LiveTrip | null; // set when the trip follows real trains
   emitted: string[]; // alert keys already handed to the bus
   createdAt: number;
   expiresAt: number; // DynamoDB TTL (epoch seconds)
+}
+
+/** What a trip needs to follow real trains. */
+export interface LiveTrip {
+  day: number; // IST calendar day (days since epoch) that minute 0 belongs to
+  day2: number; // IST day the connecting train leaves
+  services: Service[]; // real later trains to the destination
+  nextCheckMs: number;
+  checkedAt: number; // trip minute of the last check
+  stamp1: string | null; // "last updated" of the newest report used, so one report is never counted twice
+  stamp2: string | null;
+  arrived: boolean;
+  note: string | null;
+}
+
+/** One dated run of a real train, seen from one station. */
+export interface TrainRun extends TrainInfo {
+  live: boolean; // a real position, not the timetable
+  cancelled: boolean; // or diverted away from this station
+  arrMs: number | null; // scheduled
+  depMs: number | null;
+  arrDelay: number | null;
+  depDelay: number | null;
+  arrived: boolean;
+  departed: boolean;
+  stamp: string | null;
+}
+
+export interface TrainFeed {
+  /** The run that is at `station` on IST day `day`; without it, the run under way now. */
+  run(trainNo: string, station: string, day?: number): Promise<TrainRun>;
+  board(station: string): Promise<BoardTrain[]>;
+  between(from: string, to: string, day: number): Promise<Service[]>;
 }
 
 export interface AlertDecided {
@@ -33,6 +67,8 @@ export interface DelayReported {
   tripId: string;
   leg: 1 | 2;
   delayMin: number;
+  live?: boolean; // from the real train feed
+  arrived?: boolean;
 }
 
 export interface Store {

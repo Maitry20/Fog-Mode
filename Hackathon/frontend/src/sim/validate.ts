@@ -7,7 +7,7 @@ const PHONE = /^\+[1-9]\d{7,14}$/;
 export const isEmail = (s: string) => EMAIL.test(s.trim());
 export const isPhone = (s: string) => PHONE.test(s.replace(/[\s-]/g, ''));
 
-const isMinute = (m: unknown) => typeof m === 'number' && Number.isInteger(m) && m >= 0 && m < 1440;
+const isMinute = (m: unknown) => typeof m === 'number' && Number.isInteger(m) && m >= 0 && m < 2880; // past 1440 = after midnight
 
 function checkLeg(l: Leg | undefined, which: 'leg1' | 'leg2', label: string): ApiError | null {
   if (!l || typeof l !== 'object') return { error: `Add the ${label}.`, field: which };

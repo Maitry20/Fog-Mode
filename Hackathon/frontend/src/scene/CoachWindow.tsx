@@ -3,6 +3,7 @@ import { Phone, type PhoneState } from './Phone';
 import { SceneRenderer, type Rect, type SceneInput } from './renderer';
 
 interface Props extends SceneInput {
+  /** When the traveller picks another station, its board goes past once. */
   stationId: string;
   stationName: string;
   /** Describes the view for screen readers. */
@@ -135,21 +136,22 @@ export function CoachWindow(props: Props) {
 
   const shown = useRef('');
   useEffect(() => {
-    scene.current?.setStation(stationId, stationName);
-    if (shown.current && shown.current !== stationName) scene.current?.passStation();
+    if (shown.current && shown.current !== stationName) scene.current?.passStation([stationId, stationName.replace(/ \(.*\)$/, '')]);
     shown.current = stationName;
     redraw.current();
+  }, [stationId, stationName]);
+  useEffect(() => {
     // Repaint the board once the web font is in.
     let on = true;
     document.fonts?.ready.then(() => {
       if (!on) return;
-      scene.current?.setStation(stationId, stationName);
+      scene.current?.repaintSign();
       redraw.current();
     });
     return () => {
       on = false;
     };
-  }, [stationId, stationName]);
+  }, []);
   // With reduced motion the loop is off, so repaint when something changes.
   useEffect(() => redraw.current(), [L, props.fog, props.sun]);
 

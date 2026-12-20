@@ -1,4 +1,5 @@
 import { DynamoStore, EventBridgeBus, SnsNotifier } from '../adapters/aws';
+import { RailRadar } from '../adapters/railradarTrains';
 import { TripService } from '../core/trips';
 
 const env = (k: string) => {
@@ -16,6 +17,7 @@ export function service(): TripService {
     bus: new EventBridgeBus(env('BUS_NAME')),
     notifier: new SnsNotifier(env('TOPIC_ARN')),
     clock: { now: () => Date.now() },
+    trains: process.env.RAILRADAR_API_KEY ? new RailRadar(process.env.RAILRADAR_API_KEY) : null,
   });
   return svc;
 }

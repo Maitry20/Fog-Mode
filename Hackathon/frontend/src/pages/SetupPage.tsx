@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import type { Leg, Station, TripInput } from '../types';
+import type { BoardTrain, Leg, Station, TrainInfo, TripInput } from '../types';
 import { useApi } from '../lib/api';
 import { saveRecentTrip } from '../lib/recentTrips';
 import { fmt, parseHHMM } from '../lib/time';
@@ -23,10 +23,25 @@ interface LegForm {
   to: string;
   dep: string;
   arr: string;
+  /** Set when the times came from the real timetable and have not been edited. */
+  real?: TrainInfo;
 }
 
 const toForm = (l: Leg): LegForm => ({ trainNo: l.trainNo, name: l.name, from: l.from, to: l.to, dep: fmt(l.schedDep), arr: fmt(l.schedArr) });
 const fromForm = (f: LegForm): Leg => ({ trainNo: f.trainNo.trim(), name: f.name, from: f.from.trim(), to: f.to.trim(), schedDep: parseHHMM(f.dep), schedArr: parseHHMM(f.arr) });
+
+const hm = (m: number | null) => (m == null ? '' : fmt(m));
+/** Fill a leg from a real train, as seen from the interchange. */
+function legFromTrain(n: 1 | 2, t: TrainInfo): LegForm {
+  const base = { trainNo: t.trainNo, name: t.name, real: t };
+  if (n === 1) return { ...base, from: t.before[0].name, to: t.at.name, dep: hm(t.before[0].dep), arr: hm(t.at.arr) };
+  const end = t.after[t.after.length - 1];
+  return { ...base, from: t.at.name, to: end.name, dep: hm(t.at.dep), arr: hm(end.arr) };
+}
+const lateText = (d: number | null) => (d == null ? 'no live position yet' : d <= 0 ? 'on time' : `${d} min late`);
+
+/** Arrive 23:40, leave 00:15: the connection is tomorrow. */
+const afterMidnight = (l: Leg, arr1: number): Leg => (arr1 - l.schedDep > 12 * 60 ? { ...l, schedDep: l.schedDep + 1440 } : l);
 
 const EMPTY_LEG = (partial: Partial<LegForm> = {}): LegForm => ({
   trainNo: '',
@@ -79,6 +94,11 @@ export function SetupPage({
   const [error, setError] = useState<{ error: string; field?: string } | null>(null);
   const [busy, setBusy] = useState<'watch' | 'demo' | null>(null);
   const [departing, setDeparting] = useState(false);
+  const [liveTrains, setLiveTrains] = useState(false);
+  const [board, setBoard] = useState<BoardTrain[] | null>(null);
+  const [boardState, setBoardState] = useState<'idle' | 'loading' | string>('idle');
+  const stationRef = useRef(stationId);
+  stationRef.current = stationId;
 
   useEffect(() => {
     if (!embedded) document.title = 'Watch a trip · Fog Mode';
@@ -87,6 +107,10 @@ export function SetupPage({
       .getStations()
       .then((s) => alive && setStations(s))
       .catch(() => alive && setStations(STATIONS));
+    api
+      .hasLiveTrains()
+      .then((ok) => alive && setLiveTrains(ok))
+      .catch(() => alive && setLiveTrains(false));
     return () => {
       alive = false;
     };
@@ -102,8 +126,27 @@ export function SetupPage({
   const into = useMemo(() => (station ? trainsInto(station.name) : []), [station]);
   const outOf = useMemo(() => (station ? trainsOutOf(station.name, parseHHMM(leg1.arr) || 0) : []), [station, leg1.arr]);
 
+  const loadBoard = async () => {
+    const id = stationId;
+    setBoardState('loading');
+    try {
+      const b = await api.getBoard(id);
+      if (stationRef.current !== id) return;
+      setBoard(b);
+      setBoardState('idle');
+      // Start from a clean form, so real and sample trains never mix.
+      setLeg1(EMPTY_LEG({ to: station?.name }));
+      setLeg2(EMPTY_LEG({ from: station?.name }));
+      setError(null);
+    } catch (e) {
+      if (stationRef.current === id) setBoardState(e instanceof ApiRequestError ? e.message : 'Could not load the trains. Try again.');
+    }
+  };
+
   const pickStation = (id: string) => {
     setStationId(id);
+    setBoard(null);
+    setBoardState('idle');
     const st = allStations.find((s) => s.id === id);
     if (!st) return;
     const a = trainsInto(st.name)[0];
@@ -135,9 +178,11 @@ export function SetupPage({
     }
   };
 
+  const isReal = !!leg1.real && !!leg2.real;
+
   const trip = (): TripInput => ({
     leg1: fromForm({ ...leg1, to: station?.name ?? leg1.to }),
-    leg2: fromForm({ ...leg2, from: station?.name ?? leg2.from }),
+    leg2: afterMidnight(fromForm({ ...leg2, from: station?.name ?? leg2.from }), parseHHMM(leg1.arr)),
     stationId,
     traveller: { needsExtraTime },
     fogMode,
@@ -145,7 +190,7 @@ export function SetupPage({
     contact: contact.trim(),
   });
 
-  const go = async (t: TripInput, scenario: 'brief' | 'ontime', which: 'watch' | 'demo', holdMs = 0) => {
+  const go = async (t: TripInput, scenario: 'brief' | 'ontime' | 'real', which: 'watch' | 'demo', holdMs = 0) => {
     const v = validateTrip(t);
     if (v) {
       setError(v);
@@ -168,7 +213,8 @@ export function SetupPage({
           saveRecentTrip(created.tripId, t, stName, api.mode);
           // The hero finishes pulling into the station before the clock starts.
           if (holdMs) await departDelay;
-          await api.startSim(created.tripId, scenario, 10);
+          if (scenario === 'real') await api.startLive(created.tripId);
+          else await api.startSim(created.tripId, scenario, 10);
           return created;
         })(),
         departDelay,
@@ -184,7 +230,7 @@ export function SetupPage({
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    go(trip(), 'ontime', 'watch');
+    go(trip(), isReal ? 'real' : 'ontime', 'watch');
   };
 
   const demo = (holdMs = 0) => {
@@ -198,7 +244,7 @@ export function SetupPage({
   const activeTransfer = effectiveTransfer(baseTransfer, needsExtraTime);
   const arr1Min = parseHHMM(leg1.arr);
   const dep2Min = parseHHMM(leg2.dep);
-  const rawGapMin = Number.isFinite(arr1Min) && Number.isFinite(dep2Min) ? dep2Min - arr1Min : null;
+  const rawGapMin = Number.isFinite(arr1Min) && Number.isFinite(dep2Min) ? afterMidnight({ schedDep: dep2Min } as Leg, arr1Min).schedDep - arr1Min : null;
   const slackPreview = rawGapMin !== null ? rawGapMin - activeTransfer.typical : null;
 
   return (
@@ -255,7 +301,7 @@ export function SetupPage({
               id="stationSearch"
               type="search"
               className={`${input} mb-3`}
-              placeholder="Filter by name or code (e.g. NDLS, CSTM, Howrah, Kota)…"
+              placeholder="Filter by name or code (e.g. NDLS, CSMT, Howrah, Kota)…"
               value={stationQuery}
               onChange={(e) => onStationSearch(e.target.value)}
             />
@@ -275,10 +321,24 @@ export function SetupPage({
                 ))
               )}
             </select>
+            {liveTrains && (
+              <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+                <button type="button" className={btn.secondary} onClick={loadBoard} disabled={boardState === 'loading'}>
+                  {boardState === 'loading' ? 'Loading trains…' : board ? 'Refresh real trains' : 'Show real trains here'}
+                </button>
+                <p className="text-sm text-muted" role="status">
+                  {board
+                    ? `${board.length} real trains at ${station?.name} in the next 8 hours. Pick yours below.`
+                    : boardState !== 'idle' && boardState !== 'loading'
+                      ? boardState
+                      : 'Today’s trains and delays, at any station.'}
+                </p>
+              </div>
+            )}
           </Card>
 
-          <UserLegCard n={1} title="First train (into interchange)" leg={leg1} setLeg={setLeg1} options={into} bad={bad} />
-          <UserLegCard n={2} title="Connecting train (out of interchange)" leg={leg2} setLeg={setLeg2} options={outOf} bad={bad} />
+          <UserLegCard n={1} title="First train (into interchange)" leg={leg1} setLeg={setLeg1} options={into} bad={bad} board={board} lookup={liveTrains ? (no) => api.getTrain(no, stationId) : null} />
+          <UserLegCard n={2} title="Connecting train (out of interchange)" leg={leg2} setLeg={setLeg2} options={outOf} bad={bad} board={board} lookup={liveTrains ? (no) => api.getTrain(no, stationId) : null} />
 
           <Card
             title="Traveller &amp; alert preferences"
@@ -343,12 +403,12 @@ export function SetupPage({
           )}
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <button type="submit" className={`${btn.primary} min-w-56 py-4 text-lg`} disabled={!!busy}>
-              {busy === 'watch' ? 'Starting…' : 'Watch my trip'}
+              {busy === 'watch' ? 'Starting…' : isReal ? 'Watch live' : 'Watch my trip'}
             </button>
             <button type="button" className={`${btn.secondary} py-4`} onClick={() => demo()} disabled={!!busy}>
               {busy === 'demo' ? 'Starting…' : 'Try 2-min demo →'}
             </button>
-            <p className="text-sm text-muted">No sign-up. You get a link to this trip.</p>
+            <p className="text-sm text-muted">{isReal ? 'Follows your real trains and checks them every few minutes.' : liveTrains ? 'Runs on simulated delays. Choose two real trains to watch live.' : 'No sign-up. You get a link to this trip.'}</p>
           </div>
         </section>
 
@@ -382,15 +442,17 @@ export function SetupPage({
             <dl className="space-y-3 text-sm">
 
               <div className="rounded-lg border border-line bg-card p-3">
-                <dt className="font-medium text-muted">Train names (from sample timetable)</dt>
+                <dt className="font-medium text-muted">{leg1.real || leg2.real ? 'Your trains (live from RailRadar)' : 'Train names (from sample timetable)'}</dt>
                 <dd className="mt-1 space-y-1 text-ink">
                   <div>
                     <span className="text-muted">Train 1:</span>{' '}
                     <strong>{leg1.name ? `${leg1.trainNo} · ${leg1.name}` : leg1.trainNo ? `${leg1.trainNo} (custom)` : '—'}</strong>
+                    {leg1.real && <span className="text-muted"> · {lateText(leg1.real.delayMin)}</span>}
                   </div>
                   <div>
                     <span className="text-muted">Train 2:</span>{' '}
                     <strong>{leg2.name ? `${leg2.trainNo} · ${leg2.name}` : leg2.trainNo ? `${leg2.trainNo} (custom)` : '—'}</strong>
+                    {leg2.real && <span className="text-muted"> · {lateText(leg2.real.delayMin)}</span>}
                   </div>
                 </dd>
               </div>
@@ -454,6 +516,8 @@ function UserLegCard({
   setLeg,
   options,
   bad,
+  board,
+  lookup,
 }: {
   n: 1 | 2;
   title: string;
@@ -461,14 +525,68 @@ function UserLegCard({
   setLeg: (f: LegForm | ((f: LegForm) => LegForm)) => void;
   options: Leg[];
   bad: (f: string) => boolean | undefined;
+  /** Real trains at this station, once loaded. */
+  board: BoardTrain[] | null;
+  /** Fetch a real train. Null when this server has no live trains. */
+  lookup: ((trainNo: string) => Promise<TrainInfo>) | null;
 }) {
   const id = `leg${n}`;
-  const set = (k: keyof LegForm) => (e: { target: { value: string } }) => setLeg((f) => ({ ...f, [k]: e.target.value, ...(k === 'trainNo' ? { name: undefined } : {}) }));
+  const set = (k: keyof LegForm) => (e: { target: { value: string } }) => setLeg((f) => ({ ...f, [k]: e.target.value, real: undefined, ...(k === 'trainNo' ? { name: undefined } : {}) }));
   const chosen = options.find((o) => o.trainNo === leg.trainNo);
+  const [look, setLook] = useState<'idle' | 'loading' | string>('idle');
+  const asked = useRef('');
+
+  const find = async (trainNo: string) => {
+    if (!lookup) return;
+    asked.current = trainNo;
+    setLook('loading');
+    try {
+      const t = await lookup(trainNo);
+      if (asked.current !== trainNo) return;
+      const other = n === 1 ? t.before : t.after;
+      if (!other.length) return setLook(n === 1 ? `${t.trainNo} starts at ${t.at.name}. Pick a train that arrives there.` : `${t.trainNo} ends at ${t.at.name}. Pick a train that goes on from there.`);
+      setLeg(legFromTrain(n, t));
+      setLook('idle');
+    } catch (e) {
+      if (asked.current === trainNo) setLook(e instanceof ApiRequestError ? e.message : 'Could not look up that train. Try again.');
+    }
+  };
+
+  const real = board?.filter((t) => (n === 1 ? t.arr != null : t.dep != null && !t.departed));
+  const stops = leg.real ? (n === 1 ? leg.real.before : leg.real.after) : null;
+  const pickStop = (name: string) => {
+    const s = stops?.find((x) => x.name === name);
+    if (s) setLeg((f) => (n === 1 ? { ...f, from: s.name, dep: hm(s.dep) } : { ...f, to: s.name, arr: hm(s.arr) }));
+  };
+  const stopSelect = (key: 'from' | 'to') => (
+    <select id={`${id}-${key}`} className={input} value={leg[key]} onChange={(e) => pickStop(e.target.value)}>
+      {stops!.map((s) => (
+        <option key={s.code} value={s.name}>
+          {s.name}
+        </option>
+      ))}
+    </select>
+  );
 
   return (
     <Card title={title} aside={<span className="font-mono text-xs font-semibold text-muted">{n === 1 ? '02 · LEG 1' : '03 · LEG 2'}</span>}>
-      {options.length > 0 && (
+      {real && (
+        <div className="mb-4">
+          <label htmlFor={`${id}-real`} className={label}>
+            {n === 1 ? 'Real trains arriving' : 'Real trains leaving'}
+          </label>
+          <select id={`${id}-real`} className={input} value={real.some((t) => t.trainNo === leg.trainNo) ? leg.trainNo : ''} onChange={(e) => e.target.value && find(e.target.value)}>
+            <option value="">{real.length ? 'Choose your train…' : 'None in the next 8 hours'}</option>
+            {real.map((t) => (
+              <option key={t.trainNo} value={t.trainNo}>
+                {hm(n === 1 ? t.arr : t.dep)} · {t.trainNo} {t.name} · {n === 1 ? `from ${t.from}` : `to ${t.to}`}
+                {t.delayMin != null && t.delayMin > 0 ? ` · ${t.delayMin} min late` : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {!real && options.length > 0 && (
         <div className="mb-4">
           <label htmlFor={`${id}-pick`} className={label}>
             Optional preset from sample timetable
@@ -513,28 +631,28 @@ function UserLegCard({
             <label htmlFor={`${id}-from`} className={label}>
               From (origin)
             </label>
-            <input
+            {stops ? stopSelect('from') : <input
               id={`${id}-from`}
               className={input}
               placeholder="Origin station"
               value={leg.from}
               onChange={set('from')}
               aria-invalid={bad(`${id}.from`)}
-            />
+            />}
           </div>
         ) : (
           <div>
             <label htmlFor={`${id}-to`} className={label}>
               To (destination)
             </label>
-            <input
+            {stops ? stopSelect('to') : <input
               id={`${id}-to`}
               className={input}
               placeholder="Destination station"
               value={leg.to}
               onChange={set('to')}
               aria-invalid={bad(`${id}.to`)}
-            />
+            />}
           </div>
         )}
 
@@ -551,6 +669,22 @@ function UserLegCard({
           <input id={`${id}-arr`} type="time" className={`${input} tnum`} value={leg.arr} onChange={set('arr')} aria-invalid={bad(`${id}.schedArr`)} />
         </div>
       </div>
+      {lookup && (
+        <div className="mt-3 flex min-h-11 flex-wrap items-center gap-3 text-sm" role="status">
+          {leg.real ? (
+            <span className="font-medium text-ok">
+              {leg.name} · real timetable · {lateText(leg.real.delayMin)}
+            </span>
+          ) : (
+            <>
+              <button type="button" className={btn.secondary} onClick={() => find(leg.trainNo.trim())} disabled={look === 'loading' || !/^\d{5}$/.test(leg.trainNo.trim())}>
+                {look === 'loading' ? 'Looking up…' : 'Get real times'}
+              </button>
+              {look !== 'idle' && look !== 'loading' && <span className="text-risk">{look}</span>}
+            </>
+          )}
+        </div>
+      )}
     </Card>
   );
 }

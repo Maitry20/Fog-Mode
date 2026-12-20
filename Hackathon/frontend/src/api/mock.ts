@@ -1,4 +1,4 @@
-import type { BacktestResult, ControlAction, Injection, Scenario, Station, TripInput, TripState } from '../types';
+import type { BacktestResult, BoardTrain, TrainInfo, ControlAction, Injection, Scenario, Station, TripInput, TripState } from '../types';
 import { SPEEDS } from '../types';
 import { ApiRequestError, DelayTracker, type DelayChange, type FogApi } from './client';
 import { STATIONS } from '../sim/data';
@@ -156,5 +156,19 @@ export class MockApi implements FogApi {
   async getBacktest() {
     this.backtest ??= runBacktest();
     return this.backtest;
+  }
+
+  // Real trains need the backend, because that is where the key lives.
+  async hasLiveTrains() {
+    return false;
+  }
+  async getBoard(): Promise<BoardTrain[]> {
+    throw new ApiRequestError('Live trains need the Fog Mode server.', 503);
+  }
+  async getTrain(): Promise<TrainInfo> {
+    throw new ApiRequestError('Live trains need the Fog Mode server.', 503);
+  }
+  async startLive(): Promise<void> {
+    throw new ApiRequestError('Live trains need the Fog Mode server.', 503);
   }
 }

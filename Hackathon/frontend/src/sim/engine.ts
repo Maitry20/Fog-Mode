@@ -1,4 +1,4 @@
-import type { DelayReport, Injection, LogEntry, Minute, RiskLevel, Scenario, TripInput, TripState, Why, AlertEvent, Backup } from '../types';
+import type { DelayReport, Injection, LogEntry, Minute, RiskLevel, Scenario, TripInput, TripState, Service, Why, AlertEvent, Backup } from '../types';
 import { alertLine, assess, effectiveTransfer, TH, type Assessment } from './model';
 import { decide, initMemory, RULE_TEXT, type Memory } from './rules';
 import { pickNext, rankBackups, tripDecideBy } from './backups';
@@ -11,6 +11,8 @@ export interface ReplayMeta {
   run?: number;
   running?: boolean;
   speed?: number;
+  /** Following real trains: the train has arrived only when the feed says so, and backups come from here. */
+  services?: Service[];
 }
 
 /**
@@ -37,6 +39,7 @@ export function simulate(
   meta: ReplayMeta & { scenario?: Scenario | null } = {},
 ): TripState {
   const run = meta.run ?? 1;
+  const real = !!meta.services;
   const station = stationById(trip.stationId);
   const stationName = station?.name ?? trip.leg1.to;
   const transfer = effectiveTransfer(station?.platformChange ?? { min: 5, typical: 8, max: 13 }, trip.traveller.needsExtraTime);
@@ -88,7 +91,7 @@ export function simulate(
       transfer,
       fog: trip.fogMode,
     });
-    backups = rankBackups(trip.leg2, a);
+    backups = rankBackups(trip.leg2, a, meta.services);
     next = pickNext(backups);
     decideBy = tripDecideBy(a, trip.leadTimeMin, next);
     const res = decide(mem, a, {
@@ -136,12 +139,19 @@ export function simulate(
       if (r.at !== t) continue;
       if (r.leg === 1 && arrived()) continue;
       const d = Math.max(0, Math.round(r.delayMin));
-      (r.leg === 1 ? seen1 : seen2).push({ at: t, leg: r.leg, delayMin: d, source: 'manual' });
-      log.push({ at: t, type: 'REPORT', message: `Train ${r.leg === 1 ? label1 : label2}${r.leg === 2 ? ' departure' : ''} reported ${d} min late (manual).` });
+      if (r.live && r.leg === 1 && r.arrived) {
+        seen1.push({ at: t, leg: 1, delayMin: d, source: 'feed', arrived: true });
+        arrivedAt = Math.min(t, trip.leg1.schedArr + d);
+        log.push({ at: t, type: 'REPORT', message: `Train ${label1} arrived at ${stationName}, ${d} min late.` });
+        got = true;
+        continue;
+      }
+      (r.leg === 1 ? seen1 : seen2).push({ at: t, leg: r.leg, delayMin: d, source: r.live ? 'feed' : 'manual' });
+      log.push({ at: t, type: 'REPORT', message: `Train ${r.leg === 1 ? label1 : label2}${r.leg === 2 ? ' departure' : ''} reported ${d} min late${r.live ? '' : ' (manual)'}.` });
       got = true;
     }
-    // Arrival is always observed. With manual reports, the train arrives at the latest reported delay.
-    if (!arrived()) {
+    // In a simulation, arrival is always observed. With manual reports, the train arrives at the latest reported delay.
+    if (!real && !arrived()) {
       const latestManual = [...manual].reverse().find((x) => x.leg === 1 && x.at <= t);
       const delay = latestManual && latestManual.at >= firstManual1 ? Math.max(0, Math.round(latestManual.delayMin)) : script.arriveDelay;
       if (t >= trip.leg1.schedArr + delay) {
@@ -168,7 +178,9 @@ export function simulate(
       log.push({
         at: t,
         type: 'INFO',
-        message: made
+        message: real
+          ? `Arrived ${fmt(arrivedAt)}. The ${fmt(dep2)} has now left.`
+          : made
           ? `Arrived ${fmt(arrivedAt)} and made the ${fmt(dep2)}.`
           : `Arrived ${fmt(arrivedAt)}. The ${fmt(dep2)} had left.${next ? ` Next: the ${fmt((next as Backup).dep)}.` : ''}`,
       });
@@ -216,6 +228,7 @@ export function simulate(
     backups,
     decideBy,
     riskHistory: history,
+    live: null,
     outcome,
   };
 }

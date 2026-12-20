@@ -1,4 +1,4 @@
-import type { ApiError, BacktestResult, ControlAction, Scenario, Station, TripInput, TripState } from '../types';
+import type { ApiError, BacktestResult, BoardTrain, TrainInfo, ControlAction, Scenario, Station, TripInput, TripState } from '../types';
 import { ApiRequestError, DelayTracker, type DelayChange, type FogApi } from './client';
 
 /** Calls the backend. Contract: frontend/API_CONTRACT.md. */
@@ -65,5 +65,21 @@ export class LiveApi implements FogApi {
 
   getBacktest() {
     return this.req<BacktestResult>('GET', '/backtest');
+  }
+
+  async hasLiveTrains() {
+    return (await this.req<{ available: boolean }>('GET', '/live')).available === true;
+  }
+
+  getBoard(stationId: string) {
+    return this.req<BoardTrain[]>('GET', `/stations/${encodeURIComponent(stationId)}/board`);
+  }
+
+  getTrain(trainNo: string, stationId: string) {
+    return this.req<TrainInfo>('GET', `/trains/${encodeURIComponent(trainNo)}/at/${encodeURIComponent(stationId)}`);
+  }
+
+  startLive(tripId: string) {
+    return this.req<void>('POST', `/live/${encodeURIComponent(tripId)}/start`);
   }
 }

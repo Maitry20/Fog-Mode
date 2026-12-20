@@ -7,6 +7,7 @@ import { Card, LEVEL, LevelIcon } from './ui';
 export function headline(s: TripState): string {
   const slack = Math.round(s.slackMin);
   const n = s.trip.leg2;
+  if (s.live && s.outcome) return `Train ${n.trainNo} left at about ${fmt(s.outcome.dep2)}.${s.outcome.made ? '' : ` You probably didn't have time to change.${s.nextTrain ? ` Next: the ${fmt(s.nextTrain.dep)}.` : ''}`}`;
   if (s.outcome) return s.outcome.made ? `You made the ${fmt(s.outcome.dep2)}.` : `The ${fmt(s.outcome.dep2)} has left.${s.nextTrain ? ` Head for the ${fmt(s.nextTrain.dep)}.` : ''}`;
   if (s.arrived) return slack >= 0 ? `You're at ${s.trip.leg1.to}. About ${slack} min to reach train ${n.trainNo}.` : `You're at ${s.trip.leg1.to}. Train ${n.trainNo} is very tight.`;
   if (s.level === 'red')

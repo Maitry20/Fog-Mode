@@ -3,7 +3,6 @@ import { useLocation, useSearchParams } from 'react-router';
 import { VerticalRailwayTracks, VerticalTrainSprite } from '../components/RailwayTracks';
 import { CoachWindow } from '../scene/CoachWindow';
 import type { PhoneState } from '../scene/Phone';
-import { DEFAULT_TRIP } from '../sim/data';
 import { SetupPage, type HeroLink } from './SetupPage';
 
 const toSetup = (behavior: ScrollBehavior) => document.getElementById('setup')?.scrollIntoView({ behavior, block: 'start' });
@@ -93,9 +92,9 @@ function Hero({ stationId, stationName, fogMode, demo, busy, error }: HeroLink) 
         arriving={arriving}
         sun={0.1}
         moving
-        stationId={arriving ? DEFAULT_TRIP.stationId : stationId}
-        stationName={arriving ? DEFAULT_TRIP.leg1.to : stationName}
-        label={`The view from an Indian train window: ${foggy ? 'thick fog over' : 'a clear winter morning over'} mustard fields, trees, temples and villages going past.`}
+        stationId={stationId}
+        stationName={stationName}
+        label={`The view from an Indian train window: ${foggy ? 'thick fog over' : 'a clear winter morning over'} the changing country going past: fields, snowy mountains, a river, a city, villages, forest, desert and coast.`}
       >
         <h1 className="font-serif text-5xl leading-[0.98] lg:text-6xl xl:text-7xl">Will I make my connection?</h1>
         <p className="mt-4 text-lg text-[#f3ecdd]/80">
@@ -109,7 +108,7 @@ function Hero({ stationId, stationName, fogMode, demo, busy, error }: HeroLink) 
             disabled={!!busy}
             className="rounded-xl bg-[#f2bd1d] px-5 py-3 text-base font-semibold text-[#17150f] transition-colors hover:bg-[#ffd04a] disabled:opacity-60"
           >
-            {arriving ? 'Arriving at Kota…' : busy === 'demo' ? 'Starting…' : 'Try 2-min demo'}
+            {arriving ? 'Arriving…' : busy === 'demo' ? 'Starting…' : 'Try 2-min demo'}
           </button>
           <button
             type="button"

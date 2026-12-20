@@ -48,7 +48,7 @@ export function Timeline({ s, now }: { s: TripState; now: number }) {
   const L = 74; // leg baseline
 
   return (
-    <Card title="Your journey" aside={<span className="tnum text-sm text-muted">sim clock {fmt(s.clock)}</span>}>
+    <Card title="Your journey" aside={<span className="tnum text-sm text-muted">{s.live ? 'time now' : 'sim clock'} {fmt(s.clock)}</span>}>
       <div ref={box}>
         <svg
           viewBox={`0 0 ${W} 206`}

@@ -16,7 +16,30 @@ const SAMPLE_STATIONS: Station[] = [
   { id: 'SWM', name: 'Sawai Madhopur', platformChange: { min: 4, typical: 7, max: 12 }, note: 'footbridge' },
 ];
 
-export const STATIONS: Station[] = [...SAMPLE_STATIONS, ...INDIA_STATIONS];
+// Big stations whose code or name changed since the Wikipedia list. Old names stay searchable.
+const big = (id: string, name: string): Station => ({ id, name, platformChange: { min: 5, typical: 9, max: 16 }, note: 'large station, estimated' });
+const RENAMED: Station[] = [
+  big('CSMT', 'Mumbai CSMT (Chhatrapati Shivaji Terminus)'),
+  big('MMCT', 'Mumbai Central'),
+  big('PRYJ', 'Prayagraj Jn (Allahabad)'),
+  big('PCOI', 'Prayagraj Chheoki Jn'),
+  big('DDU', 'Pt. Deen Dayal Upadhyaya Jn (Mughalsarai)'),
+  big('VGLJ', 'Virangana Lakshmibai Jhansi Jn'),
+  big('SMVB', 'SMVT Bengaluru'),
+  big('RKMP', 'Rani Kamlapati (Habibganj, Bhopal)'),
+  big('AYC', 'Ayodhya Cantt (Faizabad)'),
+  big('DIVA', 'Diva Jn'),
+  big('KMZ', 'Katni Murwara Jn'),
+  big('KTES', 'Katni South Jn'),
+  big('NITR', 'Nagpur Itwari Jn'),
+  big('ROZA', 'Roza Jn'),
+  big('KRJ', 'Khurja Jn'),
+  big('SHRN', 'Sant Hirdaram Nagar Jn (Bairagarh)'),
+  big('TKE', 'Tarikere Jn'),
+];
+const RETIRED = new Set(['CSTM', 'BCT', 'ALD', 'MGS', 'JHS', 'HBJ', 'FD', 'BWY', 'RAC', 'SWMM', 'DIV', 'SHS', 'SURM']);
+
+export const STATIONS: Station[] = [...SAMPLE_STATIONS, ...RENAMED, ...INDIA_STATIONS.filter((x) => !RETIRED.has(x.id))];
 
 const STATION_BY_ID = new Map<string, Station>(STATIONS.map((s) => [s.id, s]));
 

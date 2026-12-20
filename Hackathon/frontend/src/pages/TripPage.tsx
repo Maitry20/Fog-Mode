@@ -12,6 +12,7 @@ import { Banner, btn, Card, Skeleton } from '../components/ui';
 import { RiskMeter } from '../components/RiskMeter';
 import { Timeline } from '../components/Timeline';
 import { AlertCard, AlertHistory, Freshness, RescuePlan, WhyPanel } from '../components/TripPanels';
+import { LivePanel } from '../components/LivePanel';
 import { SimPanel, type SimActions } from '../components/SimPanel';
 
 const FAV: Record<RiskLevel, string> = { green: '#17673f', amber: '#d98a12', red: '#a3201a' };
@@ -135,7 +136,7 @@ export function TripPage() {
       const t = e.target as HTMLElement;
       if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable) return;
       const st = sRef.current;
-      if (!st || actRef.current.busy) return;
+      if (!st || st.live || actRef.current.busy) return;
       const live = !!st.scenario && !st.arrived && !st.finished;
       if ((e.key === '+' || e.key === '=') && live) actRef.current.delay(4);
       else if ((e.key === '-' || e.key === '_') && live) actRef.current.delay(-4);
@@ -214,7 +215,7 @@ export function TripPage() {
                 <Timeline s={s} now={simNow(s, poll.fetchedAt)} />
               </div>
               <div className="space-y-4">
-                <SimPanel s={s} act={act} open={simOpen} setOpen={setSimOpen} />
+                {s.live ? <LivePanel s={s} /> : <SimPanel s={s} act={act} open={simOpen} setOpen={setSimOpen} />}
                 <RescuePlan s={s} now={simNow(s, poll.fetchedAt)} />
                 <WhyPanel s={s} />
                 <AlertHistory s={s} />
@@ -235,7 +236,7 @@ export function TripPage() {
 
 function TripHeading({ s }: { s: TripState }) {
   const { leg1, leg2 } = s.trip;
-  const statusLabel = s.running ? `Running · ${s.speed}×` : s.finished ? 'Finished' : 'Paused';
+  const statusLabel = s.live && s.running ? 'Live' : s.running ? `Running · ${s.speed}×` : s.finished ? 'Finished' : 'Paused';
   const statusClass = s.running ? 'bg-ok-bg text-ok' : s.finished ? 'bg-soft text-ink' : 'bg-watch-bg text-watch';
 
   return (

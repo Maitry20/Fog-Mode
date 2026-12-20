@@ -95,7 +95,7 @@ export interface DelayReport {
  */
 export type Injection =
   /** A manual delay report: body of POST /sim/{id}/report, stamped with the sim minute it arrived. */
-  | { kind: 'report'; at: Minute; leg: 1 | 2; delayMin: number }
+  | { kind: 'report'; at: Minute; leg: 1 | 2; delayMin: number; /** From the real train feed, not typed in. */ live?: boolean; /** Leg 1 is at the interchange. */ arrived?: boolean }
   /** The live feed goes quiet from this minute until the next manual report. */
   | { kind: 'silence'; at: Minute };
 
@@ -139,8 +139,8 @@ export interface Backup {
   arr: Minute;
   /** Destination name (same as leg2.to). */
   to: string;
-  /** Share of days this service runs on time (sample data), 0..1. */
-  reliability: number;
+  /** Share of days this service runs on time (sample data), 0..1. Null for real trains: not known. */
+  reliability: number | null;
   /** Chance of reaching its platform in time, 0..1, given the current arrival estimate. */
   pCatch: number;
   /** Latest minute to act (head for it or book it) for this backup to still be catchable. Never later than `dep`. */
@@ -251,8 +251,61 @@ export interface TripState {
   decideBy: Minute;
   /** Risk per sim minute, for the sparkline. */
   riskHistory: { t: Minute; p: number; line: number }[];
+  /** Set when this trip follows real trains. Null for simulated trips. */
+  live: LiveFeed | null;
   /** Set when finished. */
   outcome: { made: boolean; arrivedAt: Minute; dep2: Minute } | null;
+}
+
+/** Where a live trip's reports come from. */
+export interface LiveFeed {
+  source: 'RailRadar';
+  /** Sim minute of the last check. On a live trip the sim clock is the real time in India. */
+  checkedAt: Minute;
+  /** Something the traveller should know about the feed, e.g. "No live position for 12903 yet." */
+  note: string | null;
+}
+
+/** A train that runs from the interchange to the destination. */
+export interface Service {
+  trainNo: string;
+  name: string;
+  dep: Minute;
+  arr: Minute;
+  /** Where it arrives, when that is another station in the same city. */
+  to?: string;
+  reliability: number | null;
+}
+
+export interface TrainStop {
+  code: string;
+  name: string;
+  arr: Minute | null;
+  dep: Minute | null;
+}
+
+/** A real train seen from one station. Response of GET /trains/{number}/at/{station}. */
+export interface TrainInfo {
+  trainNo: string;
+  name: string;
+  at: TrainStop;
+  /** Stops before and after `at`, in order. */
+  before: TrainStop[];
+  after: TrainStop[];
+  /** Minutes late at `at` (negative = early). Null when there is no live position. */
+  delayMin: number | null;
+}
+
+/** One line of GET /stations/{station}/board: real trains in roughly the next 8 hours. */
+export interface BoardTrain {
+  trainNo: string;
+  name: string;
+  from: string;
+  to: string;
+  arr: Minute | null;
+  dep: Minute | null;
+  delayMin: number | null;
+  departed: boolean;
 }
 
 /** One rule's backtest numbers. */

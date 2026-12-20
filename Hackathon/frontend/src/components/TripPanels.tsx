@@ -23,7 +23,7 @@ export function AlertCard({ s, now }: { s: TripState; now: number }) {
                 Take the <strong>{fmt(n.dep)}</strong> to {n.to} ({n.trainNo} {n.name}).
               </>
             ) : (
-              'No later train in the sample timetable today.'
+              s.live ? 'We found no later direct train.' : 'No later train in the sample timetable today.'
             )}{' '}
             Decide by <strong className="tnum">{fmt(s.decideBy)}</strong>.
           </p>
@@ -36,7 +36,7 @@ export function AlertCard({ s, now }: { s: TripState; now: number }) {
           <div className="tnum font-serif text-5xl leading-none" aria-live="off">
             {countdown(s.decideBy, now)}
           </div>
-          <div className="text-xs text-ink/60">sim time</div>
+          {!s.live && <div className="text-xs text-ink/60">sim time</div>}
         </div>
       </div>
     </section>
@@ -76,9 +76,9 @@ export function Freshness({ s }: { s: TripState }) {
 
 export function RescuePlan({ s, now }: { s: TripState; now: number }) {
   return (
-    <Card title="Rescue plan" aside={<span className="text-xs text-muted">sample timetable</span>}>
+    <Card title="Rescue plan" aside={<span className="text-xs text-muted">{s.live ? 'real timetable' : 'sample timetable'}</span>}>
       {s.backups.length === 0 ? (
-        <p className="text-muted">No later trains to {s.trip.leg2.to} in the sample timetable. Ask at the enquiry counter.</p>
+        <p className="text-muted">{s.live ? `We found no later direct trains to ${s.trip.leg2.to} in the next 12 hours.` : `No later trains to ${s.trip.leg2.to} in the sample timetable.`} Ask at the enquiry counter.</p>
       ) : (
         <ol className="space-y-2">
           {s.backups.map((b, i) => {
@@ -99,7 +99,7 @@ export function RescuePlan({ s, now }: { s: TripState; now: number }) {
                   <span>
                     arrives {b.to} <span className="tnum text-ink">{fmt(b.arr)}</span>
                   </span>
-                  <span>on time {Math.round(b.reliability * 100)}% of days</span>
+                  {b.reliability != null && <span>on time {Math.round(b.reliability * 100)}% of days</span>}
                   <span className={tight ? 'font-medium text-risk' : ''}>{tight ? 'probably too tight' : `${pct(b.pCatch)}% catchable`}</span>
                   <span>
                     decide by <span className="tnum text-ink">{fmt(b.decideBy)}</span>{' '}

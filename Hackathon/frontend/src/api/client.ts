@@ -1,4 +1,4 @@
-import type { BacktestResult, ControlAction, Scenario, Station, TripInput, TripState } from '../types';
+import type { BacktestResult, BoardTrain, TrainInfo, ControlAction, Scenario, Station, TripInput, TripState } from '../types';
 
 /** A delay change from the demo buttons: relative to the latest known delay, or an absolute value. */
 export type DelayChange = { delta: number } | { absolute: number };
@@ -14,6 +14,11 @@ export interface FogApi {
   /** Sends an absolute delay. Returns the value sent. */
   reportDelay(tripId: string, leg: 1 | 2, change: DelayChange): Promise<number>;
   getBacktest(): Promise<BacktestResult>;
+  /** Can this backend follow real trains? */
+  hasLiveTrains(): Promise<boolean>;
+  getBoard(stationId: string): Promise<BoardTrain[]>;
+  getTrain(trainNo: string, stationId: string): Promise<TrainInfo>;
+  startLive(tripId: string): Promise<void>;
 }
 
 /** Error with a message that is safe to show. */

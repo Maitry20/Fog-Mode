@@ -1,27 +1,28 @@
-import type { Backup, Leg, Minute } from '../types';
+import type { Backup, Leg, Minute, Service } from '../types';
 import { catchProb, TH, type Assessment } from './model';
 import { servicesBetween } from './data';
 
 /**
- * Later trains from the interchange to the traveller's destination, from the sample timetable.
+ * Later trains from the interchange to the traveller's destination, from the sample timetable
+ * or, on a live trip, from `services` (the real timetable).
  * decideBy = latest minute to act for that train to still be catchable:
  * its departure, minus the slow platform change, minus a few minutes to book or find the platform.
  * Ranked by arrival time at the destination, then reliability.
  */
-export function rankBackups(leg2: Leg, a: Assessment): Backup[] {
-  return servicesBetween(leg2.from, leg2.to)
+export function rankBackups(leg2: Leg, a: Assessment, services: Service[] = servicesBetween(leg2.from, leg2.to)): Backup[] {
+  return services
     .filter((s) => s.trainNo !== leg2.trainNo && s.dep > leg2.schedDep)
     .map((s) => ({
       trainNo: s.trainNo,
       name: s.name,
       dep: s.dep,
       arr: s.arr,
-      to: leg2.to,
+      to: ('to' in s && s.to) || leg2.to,
       reliability: s.reliability,
       pCatch: catchProb(a, s.dep),
       decideBy: Math.min(s.dep, s.dep - a.transfer.max - TH.actMin),
     }))
-    .sort((x, y) => x.arr - y.arr || y.reliability - x.reliability);
+    .sort((x, y) => x.arr - y.arr || (y.reliability ?? 0) - (x.reliability ?? 0));
 }
 
 /** Earliest-arriving backup that is likely catchable; failing that, the one most likely to be caught. */
