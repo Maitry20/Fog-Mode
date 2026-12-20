@@ -7,7 +7,7 @@ import { isScenario } from '../../../frontend/src/sim/scenarios';
 import { STATIONS } from '../../../frontend/src/sim/data';
 import { runBacktest } from '../../../frontend/src/sim/backtest';
 import { isEmail, isPhone, validateTrip } from '../../../frontend/src/sim/validate';
-import type { Bus, Clock, DelayReported, Injection, Notifier, Store, TripRecord } from './ports';
+import type { Bus, Clock, DelayReported, Injection, LiveFeed, LiveStationBoard, LiveSyncResult, LiveTrainStatus, Notifier, Store, TripRecord } from './ports';
 
 export { isEmail, isPhone };
 
@@ -26,6 +26,7 @@ export interface Deps {
   bus: Bus;
   notifier: Notifier;
   clock: Clock;
+  liveFeed?: LiveFeed;
 }
 
 const TTL_SEC = 24 * 3600;
@@ -47,6 +48,92 @@ export class TripService {
 
   backtest(): BacktestResult {
     return runBacktest();
+  }
+
+  liveStatus(): { enabled: boolean; provider: 'railradar' | 'none' } {
+    return {
+      enabled: Boolean(this.d.liveFeed?.enabled),
+      provider: this.d.liveFeed?.provider ?? 'none',
+    };
+  }
+
+  async getLiveTrain(trainNo: string): Promise<LiveTrainStatus> {
+    if (!this.d.liveFeed?.enabled) {
+      throw new HttpError(503, 'Live train feed (RailRadar) is not configured on this server.');
+    }
+    let live: LiveTrainStatus | null;
+    try {
+      live = await this.d.liveFeed.getTrainLive(trainNo);
+    } catch (e) {
+      throw new HttpError(502, e instanceof Error ? e.message : 'Failed to fetch live train status.');
+    }
+    if (!live) throw new HttpError(404, `No live running data found for train ${trainNo}.`);
+    return live;
+  }
+
+  async getLiveStation(stationCode: string): Promise<LiveStationBoard> {
+    if (!this.d.liveFeed?.enabled) {
+      throw new HttpError(503, 'Live train feed (RailRadar) is not configured on this server.');
+    }
+    let board: LiveStationBoard | null;
+    try {
+      board = await this.d.liveFeed.getStationLive(stationCode);
+    } catch (e) {
+      throw new HttpError(502, e instanceof Error ? e.message : 'Failed to fetch live station board.');
+    }
+    if (!board) throw new HttpError(404, `No live station data found for ${stationCode}.`);
+    return board;
+  }
+
+  /** Poll live Indian Railways status (RailRadar) for the trip's trains and push delays onto EventBridge. */
+  async syncLive(tripId: string): Promise<LiveSyncResult> {
+    const rec = await this.load(tripId);
+    if (!this.d.liveFeed?.enabled) {
+      throw new HttpError(503, 'Live train feed (RailRadar) is not configured on this server.');
+    }
+    let leg1: LiveTrainStatus | null;
+    try {
+      leg1 = await this.d.liveFeed.getTrainLive(rec.trip.leg1.trainNo);
+    } catch (e) {
+      throw new HttpError(502, e instanceof Error ? e.message : 'Failed to fetch live train status.');
+    }
+    const leg2 = await this.d.liveFeed.getTrainLive(rec.trip.leg2.trainNo).catch(() => null);
+
+    const stopDelay1 = leg1?.route?.find((r) => r.stationCode.toUpperCase() === rec.trip.stationId.toUpperCase());
+    const leg1DelayMin = leg1
+      ? Math.max(0, Math.min(600, Math.round(stopDelay1?.delayArrival ?? stopDelay1?.delayDeparture ?? leg1.delayMin)))
+      : null;
+
+    const stopDelay2 = leg2?.route?.find((r) => r.stationCode.toUpperCase() === rec.trip.stationId.toUpperCase());
+    const leg2DelayMin = leg2
+      ? Math.max(0, Math.min(600, Math.round(stopDelay2?.delayDeparture ?? stopDelay2?.delayArrival ?? leg2.delayMin)))
+      : null;
+
+    if (!leg1 || leg1DelayMin === null) {
+      return {
+        synced: false,
+        reason: `No active live run found right now for train ${rec.trip.leg1.trainNo}.`,
+        trainNo: rec.trip.leg1.trainNo,
+        leg1DelayMin: null,
+        leg2DelayMin,
+        leg1: null,
+        leg2,
+      };
+    }
+
+    await this.d.bus.delayReported({ tripId, leg: 1, delayMin: leg1DelayMin });
+    if (leg2?.isLive && leg2DelayMin !== null) {
+      await this.d.bus.delayReported({ tripId, leg: 2, delayMin: leg2DelayMin });
+    }
+
+    return {
+      synced: true,
+      trainNo: rec.trip.leg1.trainNo,
+      leg1DelayMin,
+      leg2DelayMin,
+      leg1,
+      leg2,
+    };
   }
 
   async createTrip(body: unknown): Promise<{ tripId: string }> {

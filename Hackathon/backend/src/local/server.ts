@@ -2,15 +2,23 @@
 // The frontend can use it in live mode:  VITE_API_MODE=live  VITE_API_BASE=http://localhost:8787
 import { createServer } from 'node:http';
 import { ConsoleNotifier, MemoryBus, MemoryStore } from '../adapters/memory';
+import { RailRadarFeed } from '../adapters/railradar';
 import { TripService } from '../core/trips';
 import { route } from '../core/router';
+
+try {
+  process.loadEnvFile('.env.local');
+} catch {
+  /* optional local secrets file */
+}
 
 const PORT = Number(process.env.PORT ?? 8787);
 
 const store = new MemoryStore();
 const bus = new MemoryBus();
 const notifier = new ConsoleNotifier();
-const svc = new TripService({ store, bus, notifier, clock: { now: () => Date.now() } });
+const liveFeed = new RailRadarFeed();
+const svc = new TripService({ store, bus, notifier, clock: { now: () => Date.now() }, liveFeed });
 // "EventBridge rules"
 bus.onDelay = (e) => svc.ingest(e);
 bus.onAlert = (e) => svc.notify(e);

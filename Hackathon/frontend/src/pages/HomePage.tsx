@@ -81,7 +81,7 @@ function Hero({ stationId, stationName, fogMode, demo, busy, error }: HeroLink) 
   };
 
   return (
-    <div className="mb-10">
+    <div className="-mt-4 mb-10">
       <CoachWindow
         fog={foggy ? 0.86 : 0.1}
         foggy={foggy}

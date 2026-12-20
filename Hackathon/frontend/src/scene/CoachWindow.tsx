@@ -180,7 +180,7 @@ export function CoachWindow(props: Props) {
       onPointerUp={liftOff}
       onPointerLeave={liftOff}
       onPointerCancel={liftOff}
-      className="relative mx-[calc(50%-50vw)] touch-pan-y overflow-hidden bg-[#172127] text-[#f3ecdd] md:h-[clamp(32rem,calc(100dvh-7rem),44rem)]"
+      className="relative mx-[calc(50%-50vw)] touch-pan-y overflow-hidden bg-[#172127] text-[#f3ecdd] md:h-[calc(100dvh-3.5rem)]"
     >
       <div role="img" aria-label={label} className="absolute inset-0 bg-[linear-gradient(#7f97a8,#eec79c_52%,#8d8a4a_56%,#5d5f33)]">
         <canvas ref={canvas} hidden className="absolute inset-0 size-full" />

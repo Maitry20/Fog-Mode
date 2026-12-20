@@ -1,5 +1,5 @@
 import type { ApiError, BacktestResult, ControlAction, Scenario, Station, TripInput, TripState } from '../types';
-import { ApiRequestError, DelayTracker, type DelayChange, type FogApi } from './client';
+import { ApiRequestError, DelayTracker, type DelayChange, type FogApi, type LiveSyncResponse } from './client';
 
 /** Calls the backend. Contract: frontend/API_CONTRACT.md. */
 export class LiveApi implements FogApi {
@@ -65,5 +65,9 @@ export class LiveApi implements FogApi {
 
   getBacktest() {
     return this.req<BacktestResult>('GET', '/backtest');
+  }
+
+  syncLive(tripId: string) {
+    return this.req<LiveSyncResponse>('POST', `/trips/${encodeURIComponent(tripId)}/sync-live`);
   }
 }

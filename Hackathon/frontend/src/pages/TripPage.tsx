@@ -6,7 +6,7 @@ import { loadRecentTrips, saveRecentTrip } from '../lib/recentTrips';
 import { usePolling } from '../lib/usePolling';
 import { simNow, useTick } from '../lib/useSimNow';
 import { fmt, pct } from '../lib/time';
-import { ApiRequestError } from '../api/client';
+import { ApiRequestError, type LiveSyncResponse } from '../api/client';
 import { VerticalRailwayTracks, VerticalTrainSprite } from '../components/RailwayTracks';
 import { Banner, btn, Card, Skeleton } from '../components/ui';
 import { RiskMeter } from '../components/RiskMeter';
@@ -65,6 +65,9 @@ export function TripPage() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [simOpen, setSimOpen] = useState(true);
+  const [liveSync, setLiveSync] = useState<LiveSyncResponse | null>(null);
+  const [liveBusy, setLiveBusy] = useState(false);
+  const [liveErr, setLiveErr] = useState<string | null>(null);
   const [announce, setAnnounce] = useState('');
   const seenAlerts = useRef<string | null>(null);
   useTick(250);
@@ -77,7 +80,26 @@ export function TripPage() {
       }
     }
   }, [poll.data, api.mode]);
-  useEffect(() => setS(null), [id, api]);
+  useEffect(() => {
+    setS(null);
+    setLiveSync(null);
+    setLiveErr(null);
+  }, [id, api]);
+
+  const handleSyncLive = async () => {
+    if (!api.syncLive || !id) return;
+    setLiveBusy(true);
+    setLiveErr(null);
+    try {
+      const res = await api.syncLive(id);
+      setLiveSync(res);
+      poll.refresh();
+    } catch (e) {
+      setLiveErr(e instanceof ApiRequestError ? e.message : 'Could not fetch live RailRadar status.');
+    } finally {
+      setLiveBusy(false);
+    }
+  };
 
   // Tab title, favicon, and announce new alerts to screen readers.
   useEffect(() => {
@@ -214,6 +236,15 @@ export function TripPage() {
                 <Timeline s={s} now={simNow(s, poll.fetchedAt)} />
               </div>
               <div className="space-y-4">
+                {api.syncLive && (
+                  <LiveRailRadarCard
+                    trainNo={s.trip.leg1.trainNo}
+                    liveSync={liveSync}
+                    busy={liveBusy}
+                    error={liveErr}
+                    onSync={handleSyncLive}
+                  />
+                )}
                 <SimPanel s={s} act={act} open={simOpen} setOpen={setSimOpen} />
                 <RescuePlan s={s} now={simNow(s, poll.fetchedAt)} />
                 <WhyPanel s={s} />
@@ -269,6 +300,63 @@ function TripHeading({ s }: { s: TripState }) {
         {s.trip.contact && <span className="rounded-md bg-soft px-2 py-0.5">Alerts → {s.trip.contact}</span>}
       </div>
     </div>
+  );
+}
+
+function LiveRailRadarCard({
+  trainNo,
+  liveSync,
+  busy,
+  error,
+  onSync,
+}: {
+  trainNo: string;
+  liveSync: LiveSyncResponse | null;
+  busy: boolean;
+  error: string | null;
+  onSync: () => void;
+}) {
+  const leg1 = liveSync?.leg1;
+  return (
+    <Card title="Live Indian Railways feed">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted">
+          Fetch real-time delay for train <span className="font-semibold text-ink">{trainNo}</span> via RailRadar.
+        </p>
+        <button type="button" className={btn.secondary} onClick={onSync} disabled={busy}>
+          {busy ? 'Syncing…' : 'Sync live status'}
+        </button>
+      </div>
+      {error && <p className="mt-2 text-xs text-risk">{error}</p>}
+      {liveSync && !liveSync.synced && liveSync.reason && <p className="mt-2 text-xs text-muted">{liveSync.reason}</p>}
+      {liveSync?.synced && leg1 && (
+        <div className="mt-3 space-y-1.5 rounded-lg border border-line bg-paper p-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-ink">
+              {leg1.trainNo} · {leg1.trainName}
+            </span>
+            <span className={`rounded-full px-2 py-0.5 font-semibold tnum ${(liveSync.leg1DelayMin ?? 0) > 0 ? 'bg-watch-bg text-watch' : 'bg-ok-bg text-ok'}`}>
+              {(liveSync.leg1DelayMin ?? 0) > 0 ? `+${liveSync.leg1DelayMin} min delay` : 'On time'}
+            </span>
+          </div>
+          {leg1.currentLocation && (
+            <p className="text-muted">
+              At <span className="font-medium text-ink">{leg1.currentLocation.stationName}</span> ({leg1.currentLocation.stationCode}) ·{' '}
+              {leg1.currentLocation.status}
+              {typeof leg1.currentLocation.speedKmh === 'number' ? ` · ${leg1.currentLocation.speedKmh} km/h` : ''}
+            </p>
+          )}
+          {(leg1.previousHalt || leg1.nextHalt) && (
+            <p className="text-muted">
+              {leg1.previousHalt ? `Prev: ${leg1.previousHalt.stationName}` : ''}
+              {leg1.previousHalt && leg1.nextHalt ? ' → ' : ''}
+              {leg1.nextHalt ? `Next: ${leg1.nextHalt.stationName}` : ''}
+            </p>
+          )}
+          <p className="text-[11px] text-muted">Pushed to EventBridge delay feed.</p>
+        </div>
+      )}
+    </Card>
   );
 }
 

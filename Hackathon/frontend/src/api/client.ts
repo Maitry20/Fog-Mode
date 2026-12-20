@@ -3,6 +3,28 @@ import type { BacktestResult, ControlAction, Scenario, Station, TripInput, TripS
 /** A delay change from the demo buttons: relative to the latest known delay, or an absolute value. */
 export type DelayChange = { delta: number } | { absolute: number };
 
+export interface LiveTrainTelemetry {
+  trainNo: string;
+  trainName: string;
+  isLive: boolean;
+  status: string;
+  lastUpdatedAt?: string;
+  delayMin: number;
+  previousHalt?: { stationCode: string; stationName: string };
+  nextHalt?: { stationCode: string; stationName: string };
+  currentLocation?: { stationCode: string; stationName: string; status: string; speedKmh?: number; delayMinutes?: number };
+}
+
+export interface LiveSyncResponse {
+  synced: boolean;
+  reason?: string;
+  trainNo: string;
+  leg1DelayMin: number | null;
+  leg2DelayMin: number | null;
+  leg1: LiveTrainTelemetry | null;
+  leg2: LiveTrainTelemetry | null;
+}
+
 /** The one interface the UI talks to. Two implementations: mock (in the browser) and live (HTTP). */
 export interface FogApi {
   readonly mode: 'mock' | 'live';
@@ -14,6 +36,7 @@ export interface FogApi {
   /** Sends an absolute delay. Returns the value sent. */
   reportDelay(tripId: string, leg: 1 | 2, change: DelayChange): Promise<number>;
   getBacktest(): Promise<BacktestResult>;
+  syncLive?(tripId: string): Promise<LiveSyncResponse>;
 }
 
 /** Error with a message that is safe to show. */

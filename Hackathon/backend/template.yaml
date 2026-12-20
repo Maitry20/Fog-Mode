@@ -7,6 +7,11 @@ Parameters:
     Type: String
     Default: '*'
     Description: Frontend origin allowed by CORS (e.g. https://main.xxxx.amplifyapp.com). '*' is fine for the hackathon.
+  RailRadarApiKey:
+    Type: String
+    Default: ''
+    NoEcho: true
+    Description: Optional RailRadar API key (rg_...) for live Indian Railways train status and delay sync.
 
 Globals:
   Function:
@@ -19,6 +24,7 @@ Globals:
         TABLE_NAME: !Ref Table
         BUS_NAME: !Ref Bus
         TOPIC_ARN: !Ref AlertsTopic
+        RAILRADAR_API_KEY: !Ref RailRadarApiKey
         NODE_OPTIONS: --enable-source-maps
 
 Resources:
