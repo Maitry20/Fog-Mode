@@ -155,9 +155,10 @@ export class TripService {
     if (err) throw new HttpError(400, err.error, err.field);
 
     const input = body as TripInput;
+    const rawContact = (input.contact ?? '').trim().slice(0, 120);
     const trip: TripInput = {
       ...input,
-      contact: (input.contact ?? '').trim().slice(0, 120),
+      contact: isEmail(rawContact) ? rawContact.toLowerCase() : rawContact,
     };
     const tripId = `t_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
     const now = this.d.clock.now();
@@ -208,6 +209,7 @@ export class TripService {
     });
     if (rec.live) state.live = { source: 'RailRadar', checkedAt: rec.live.checkedAt, note: rec.live.note };
 
+    const stationName = STATIONS.find((s) => s.id === rec.trip.stationId)?.name ?? rec.trip.leg1.to;
     const seen = new Set(rec.emitted);
     const fresh = state.alerts
       .filter((e) => !seen.has(e.key))
@@ -219,7 +221,33 @@ export class TripService {
         at: e.at,
         pMiss: e.pMiss,
         rule: e.rule,
-        contact: rec.trip.contact,
+        contact: isEmail(rec.trip.contact) ? rec.trip.contact.toLowerCase() : rec.trip.contact,
+        stationName,
+        delayMin: state.delayMin,
+        decideBy: state.decideBy,
+        leg1: {
+          trainNo: rec.trip.leg1.trainNo,
+          name: rec.trip.leg1.name,
+          from: rec.trip.leg1.from,
+          to: rec.trip.leg1.to,
+          schedArr: rec.trip.leg1.schedArr,
+        },
+        leg2: {
+          trainNo: rec.trip.leg2.trainNo,
+          name: rec.trip.leg2.name,
+          from: rec.trip.leg2.from,
+          to: rec.trip.leg2.to,
+          schedDep: rec.trip.leg2.schedDep,
+        },
+        nextTrain: state.nextTrain
+          ? {
+              trainNo: state.nextTrain.trainNo,
+              name: state.nextTrain.name,
+              dep: state.nextTrain.dep,
+              arr: state.nextTrain.arr,
+              to: state.nextTrain.to,
+            }
+          : null,
       }));
 
     if (fresh.length > 0) {

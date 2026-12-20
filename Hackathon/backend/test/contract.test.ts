@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ConsoleNotifier, MemoryBus, MemoryStore } from '../src/adapters/memory';
+import { formatAlertEmail } from '../src/adapters/aws';
 import { TripService } from '../src/core/trips';
 import { route } from '../src/core/router';
 import { DEFAULT_TRIP } from '../../frontend/src/sim/data';
@@ -228,4 +229,11 @@ test('live feed syncs real train delay through EventBridge into trip state', asy
   const s = (await h.call('GET', `/trips/${id}/state`)).body as TripState;
   assert.equal(s.delayMin, 22);
   assert.ok(h.notifier.sent.some((a) => a.type === 'ALERT'));
+
+  const firstAlert = h.notifier.sent.find((a) => a.type === 'ALERT')!;
+  const formatted = formatAlertEmail(firstAlert);
+  assert.ok(formatted.subject.length <= 96 && /Kota Jn/.test(formatted.subject));
+  assert.match(formatted.body, /JOURNEY SUMMARY/);
+  assert.match(formatted.body, /12903/);
+  assert.match(formatted.body, /RECOMMENDED BACKUP/);
 });

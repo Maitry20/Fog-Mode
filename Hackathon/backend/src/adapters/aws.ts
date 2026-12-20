@@ -182,25 +182,84 @@ export class EventBridgeBus implements Bus {
   }
 }
 
-const SUBJECT: Record<string, string> = {
-  ALERT: 'Connection alert',
-  RETRACT: 'Connection safe again',
+const fmtClock = (m: number) => {
+  const mm = ((Math.round(m) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(mm / 60)).padStart(2, '0')}:${String(mm % 60).padStart(2, '0')}`;
 };
+
+/** Format a clean, structured plain-text subject (< 100 chars for SNS) and body for email alerts. */
+export function formatAlertEmail(a: AlertDecided): { subject: string; body: string } {
+  const riskPct = Math.round(a.pMiss * 100);
+  const station = a.stationName ?? a.leg1?.to ?? 'your interchange';
+  const train1 = a.leg1 ? `Train ${a.leg1.trainNo}` : 'Train 1';
+
+  let subject: string;
+  if (a.type === 'RETRACT') {
+    subject = `Fog Mode: Connection safe again at ${station} (${train1})`;
+  } else if (a.rule === 'likely-missed') {
+    subject = `Fog Mode URGENT: Likely miss at ${station} (${riskPct}% risk) — ${train1}`;
+  } else {
+    subject = `Fog Mode Alert: ${station} connection at risk (${riskPct}%) — ${train1}`;
+  }
+  subject = subject.replace(/[\r\n]+/g, ' ').slice(0, 96);
+
+  const lines: string[] = [
+    a.type === 'RETRACT'
+      ? 'FOG MODE — CONNECTION SAFE AGAIN'
+      : 'FOG MODE — INDIAN RAILWAYS CONNECTION ALERT',
+    '='.repeat(48),
+    '',
+    a.message,
+    '',
+  ];
+
+  if (a.leg1 || a.leg2) {
+    lines.push('JOURNEY SUMMARY');
+    if (a.leg1 && a.leg2) {
+      lines.push(`- Route:      ${a.leg1.from} -> ${station} -> ${a.leg2.to}`);
+    }
+    if (a.leg1) {
+      const delayTxt = typeof a.delayMin === 'number' && a.delayMin > 0 ? ` (+${Math.round(a.delayMin)} min late)` : '';
+      const name1 = a.leg1.name ? ` (${a.leg1.name})` : '';
+      lines.push(`- Train 1:    ${a.leg1.trainNo}${name1} · due ${fmtClock(a.leg1.schedArr)}${delayTxt}`);
+    }
+    if (a.leg2) {
+      const name2 = a.leg2.name ? ` (${a.leg2.name})` : '';
+      lines.push(`- Train 2:    ${a.leg2.trainNo}${name2} · leaves ${fmtClock(a.leg2.schedDep)}`);
+    }
+    lines.push(`- Miss Risk:  ${riskPct}% (checked at ${fmtClock(a.at)})`);
+    lines.push('');
+  }
+
+  if (a.type !== 'RETRACT' && a.nextTrain) {
+    lines.push('RECOMMENDED BACKUP (PLAN B)');
+    lines.push(`- Train:      ${a.nextTrain.trainNo} (${a.nextTrain.name})`);
+    lines.push(`- Departs:    ${fmtClock(a.nextTrain.dep)} from ${station} -> arrives ${a.nextTrain.to} at ${fmtClock(a.nextTrain.arr)}`);
+    if (typeof a.decideBy === 'number') {
+      lines.push(`- Decide by:  ${fmtClock(a.decideBy)}`);
+    }
+    lines.push('');
+  }
+
+  lines.push(`Trip ID: ${a.tripId}`);
+  return { subject, body: lines.join('\n') };
+}
 
 export class SnsNotifier implements Notifier {
   private sns = new SNSClient({});
   constructor(private topicArn: string) {}
 
   async send(a: AlertDecided) {
-    const subject = `Fog Mode: ${SUBJECT[a.type] ?? a.type}`;
+    const contact = isEmail(a.contact) ? a.contact.toLowerCase() : a.contact;
+    const { subject, body } = formatAlertEmail(a);
     // Topic: email subscribers, filtered to their own contact.
     await this.sns.send(
       new PublishCommand({
         TopicArn: this.topicArn,
         Subject: subject,
-        Message: a.message,
+        Message: body,
         MessageAttributes: {
-          contact: { DataType: 'String', StringValue: a.contact || 'none' },
+          contact: { DataType: 'String', StringValue: contact || 'none' },
           type: { DataType: 'String', StringValue: a.type },
           tripId: { DataType: 'String', StringValue: a.tripId },
         },
@@ -224,18 +283,19 @@ export class SnsNotifier implements Notifier {
 
   async ensureSubscribed(contact: string) {
     if (!isEmail(contact)) return;
+    const email = contact.trim().toLowerCase();
     let token: string | undefined;
     do {
       const r = await this.sns.send(new ListSubscriptionsByTopicCommand({ TopicArn: this.topicArn, NextToken: token }));
-      if (r.Subscriptions?.some((s) => s.Protocol === 'email' && s.Endpoint?.toLowerCase() === contact.toLowerCase())) return;
+      if (r.Subscriptions?.some((s) => s.Protocol === 'email' && s.Endpoint?.toLowerCase() === email)) return;
       token = r.NextToken;
     } while (token);
     await this.sns.send(
       new SubscribeCommand({
         TopicArn: this.topicArn,
         Protocol: 'email',
-        Endpoint: contact,
-        Attributes: { FilterPolicy: JSON.stringify({ contact: [contact] }) },
+        Endpoint: email,
+        Attributes: { FilterPolicy: JSON.stringify({ contact: [email] }) },
       }),
     );
   }

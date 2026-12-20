@@ -61,6 +61,12 @@ export interface AlertDecided {
   pMiss: number;
   rule: string;
   contact: string;
+  stationName?: string;
+  delayMin?: number | null;
+  decideBy?: number;
+  leg1?: { trainNo: string; name?: string; from: string; to: string; schedArr: number };
+  leg2?: { trainNo: string; name?: string; from: string; to: string; schedDep: number };
+  nextTrain?: { trainNo: string; name: string; dep: number; arr: number; to: string } | null;
 }
 
 export interface DelayReported {
