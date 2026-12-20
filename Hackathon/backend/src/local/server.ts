@@ -3,16 +3,24 @@
 import { createServer } from 'node:http';
 import { ConsoleNotifier, MemoryBus, MemoryStore } from '../adapters/memory';
 import { RailRadar } from '../adapters/railradarTrains';
+import { RailRadarFeed } from '../adapters/railradar';
 import { TripService } from '../core/trips';
 import { route } from '../core/router';
+
+try {
+  process.loadEnvFile('.env.local');
+} catch {
+  /* optional local secrets file */
+}
 
 const PORT = Number(process.env.PORT ?? 8787);
 
 const store = new MemoryStore();
 const bus = new MemoryBus();
 const notifier = new ConsoleNotifier();
+const liveFeed = new RailRadarFeed();
 const key = process.env.RAILRADAR_API_KEY?.trim(); // from .env.local, which git ignores
-const svc = new TripService({ store, bus, notifier, clock: { now: () => Date.now() }, trains: key ? new RailRadar(key) : null });
+const svc = new TripService({ store, bus, notifier, clock: { now: () => Date.now() }, liveFeed, trains: key ? new RailRadar(key) : null });
 // "EventBridge rules"
 bus.onDelay = (e) => svc.ingest(e);
 bus.onAlert = (e) => svc.notify(e);

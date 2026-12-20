@@ -34,9 +34,19 @@ export async function route(svc: TripService, method: string, path: string, rawB
       await svc.startLive(decodeURIComponent(m[1]));
       return { status: 204 };
     }
+    if (method === 'GET' && p === '/live/status') return { status: 200, body: svc.liveStatus() };
+    if (method === 'GET' && (m = p.match(/^\/live\/trains\/([^/]+)$/))) {
+      return { status: 200, body: await svc.getLiveTrain(decodeURIComponent(m[1])) };
+    }
+    if (method === 'GET' && (m = p.match(/^\/live\/stations\/([^/]+)$/))) {
+      return { status: 200, body: await svc.getLiveStation(decodeURIComponent(m[1])) };
+    }
     if (method === 'POST' && p === '/trips') return { status: 201, body: await svc.createTrip(body) };
     if (method === 'GET' && (m = p.match(/^\/trips\/([^/]+)\/state$/))) {
       return { status: 200, body: await svc.getState(decodeURIComponent(m[1])) };
+    }
+    if (method === 'POST' && (m = p.match(/^\/trips\/([^/]+)\/sync-live$/))) {
+      return { status: 200, body: await svc.syncLive(decodeURIComponent(m[1])) };
     }
     if (method === 'POST' && (m = p.match(/^\/sim\/([^/]+)\/start$/))) {
       await svc.startSim(decodeURIComponent(m[1]), body);

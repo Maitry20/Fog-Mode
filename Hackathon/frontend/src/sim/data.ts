@@ -1,10 +1,12 @@
 import type { Leg, Minute, Station, TripInput } from '../types';
 import { INDIA_STATIONS } from './stations';
+import { INDIA_TIMETABLE } from './timetable';
 
 /*
- * SAMPLE DATA. Station platform-change ranges and the timetable below are
- * illustrative, made up for the demo. They are not live or official railway data.
- * All-India station list comes from Wikipedia (List_of_railway_stations_in_India).
+ * Station list comes from Wikipedia (List_of_railway_stations_in_India).
+ * Scheduled train numbers, names, and timings combine 12 curated demo trains
+ * with 2,264 real Indian Railways Express/Mail/Superfast/Rajdhani/Shatabdi/Duronto
+ * timetables (DataMeet static dataset). Delays remain simulated by Fog Mode.
  */
 
 const SAMPLE_STATIONS: Station[] = [
@@ -62,8 +64,8 @@ export interface SampleTrain {
 const t = (h: number, m: number) => h * 60 + m;
 const s = (station: string, arr: Minute | null, dep: Minute | null): Stop => ({ station, arr, dep });
 
-/** Sample timetable (one day). */
-export const TIMETABLE: SampleTrain[] = [
+/** Curated sample trains kept first for deterministic demo/test scenarios. */
+const SAMPLE_TIMETABLE: SampleTrain[] = [
   // Into Kota
   {
     trainNo: '12903',
@@ -141,36 +143,73 @@ export const TIMETABLE: SampleTrain[] = [
   },
 ];
 
-const stopAt = (tr: SampleTrain, station: string) => tr.stops.findIndex((x) => x.station === station);
+/** Combined timetable: curated demo trains + real Indian Railways static timetable. */
+// The dataset still uses the old names of renamed stations.
+const CURRENT_CODE: Record<string, string> = { CSTM: 'CSMT', BCT: 'MMCT', ALD: 'PRYJ', MGS: 'DDU', JHS: 'VGLJ', HBJ: 'RKMP', FD: 'AYC', RAC: 'ROZA' };
+const CURRENT_NAME = new Map(INDIA_STATIONS.flatMap((x) => (CURRENT_CODE[x.id] ? [[x.name, RENAMED.find((r) => r.id === CURRENT_CODE[x.id])!.name] as const] : [])));
+export const TIMETABLE: SampleTrain[] = [
+  ...SAMPLE_TIMETABLE,
+  ...INDIA_TIMETABLE.map((tr) => ({ ...tr, stops: tr.stops.map((x) => ({ ...x, station: CURRENT_NAME.get(x.station) ?? x.station })) })),
+];
+
+const STATION_STOPS = new Map<string, { tr: SampleTrain; idx: number }[]>();
+const TRAIN_STOP_MAP = new Map<SampleTrain, Map<string, number>>();
+
+for (const tr of TIMETABLE) {
+  const stopMap = new Map<string, number>();
+  for (let i = 0; i < tr.stops.length; i++) {
+    const st = tr.stops[i].station;
+    if (!stopMap.has(st)) stopMap.set(st, i);
+    let list = STATION_STOPS.get(st);
+    if (!list) {
+      list = [];
+      STATION_STOPS.set(st, list);
+    }
+    list.push({ tr, idx: i });
+  }
+  TRAIN_STOP_MAP.set(tr, stopMap);
+}
 
 /** Trains that arrive at `station` from somewhere else: candidates for leg 1. */
 export function trainsInto(station: string): Leg[] {
-  return TIMETABLE.flatMap((tr) => {
-    const i = stopAt(tr, station);
-    if (i <= 0 || tr.stops[i].arr == null) return [];
+  const hits = STATION_STOPS.get(station) ?? [];
+  const out: Leg[] = [];
+  for (const { tr, idx: i } of hits) {
+    const arr = tr.stops[i].arr;
     const o = tr.stops[0];
-    return [{ trainNo: tr.trainNo, name: tr.name, from: o.station, to: station, schedDep: o.dep!, schedArr: tr.stops[i].arr! }];
-  });
+    if (i <= 0 || arr == null || o.dep == null) continue;
+    out.push({ trainNo: tr.trainNo, name: tr.name, from: o.station, to: station, schedDep: o.dep, schedArr: arr });
+  }
+  return out;
 }
 
 /** Trains that leave `station` after `after`: candidates for leg 2. To = the train's last stop. */
 export function trainsOutOf(station: string, after: Minute = -Infinity): Leg[] {
-  return TIMETABLE.flatMap((tr) => {
-    const i = stopAt(tr, station);
-    if (i < 0 || i === tr.stops.length - 1 || tr.stops[i].dep == null || tr.stops[i].dep! <= after) return [];
+  const hits = STATION_STOPS.get(station) ?? [];
+  const out: Leg[] = [];
+  for (const { tr, idx: i } of hits) {
+    const dep = tr.stops[i].dep;
     const last = tr.stops[tr.stops.length - 1];
-    return [{ trainNo: tr.trainNo, name: tr.name, from: station, to: last.station, schedDep: tr.stops[i].dep!, schedArr: last.arr! }];
-  }).sort((a, b) => a.schedDep - b.schedDep);
+    if (i === tr.stops.length - 1 || dep == null || dep <= after || last.arr == null) continue;
+    out.push({ trainNo: tr.trainNo, name: tr.name, from: station, to: last.station, schedDep: dep, schedArr: last.arr });
+  }
+  return out.sort((a, b) => a.schedDep - b.schedDep);
 }
 
 /** Every later train from `from` that also calls at `to`, with its times there. */
 export function servicesBetween(from: string, to: string): { trainNo: string; name: string; dep: Minute; arr: Minute; reliability: number }[] {
-  return TIMETABLE.flatMap((tr) => {
-    const i = stopAt(tr, from);
-    const j = stopAt(tr, to);
-    if (i < 0 || j <= i || tr.stops[i].dep == null || tr.stops[j].arr == null) return [];
-    return [{ trainNo: tr.trainNo, name: tr.name, dep: tr.stops[i].dep!, arr: tr.stops[j].arr!, reliability: tr.reliability }];
-  });
+  const hits = STATION_STOPS.get(from) ?? [];
+  const out: { trainNo: string; name: string; dep: Minute; arr: Minute; reliability: number }[] = [];
+  for (const { tr, idx: i } of hits) {
+    const j = TRAIN_STOP_MAP.get(tr)?.get(to);
+    if (j === undefined || j <= i) continue;
+    const dep = tr.stops[i].dep;
+    const arr = tr.stops[j].arr;
+    if (dep == null || arr == null) continue;
+    // Overnight arrivals (arr <= dep) reach the destination the next day, so sort after same-day arrivals.
+    out.push({ trainNo: tr.trainNo, name: tr.name, dep, arr: arr <= dep ? arr + 1440 : arr, reliability: tr.reliability });
+  }
+  return out;
 }
 
 /** The trip used by Demo mode (and, with the default lead time, the backtest). */

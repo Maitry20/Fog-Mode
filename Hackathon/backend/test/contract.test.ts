@@ -7,14 +7,15 @@ import { DEFAULT_TRIP } from '../../frontend/src/sim/data';
 import { runToEnd, watchStart } from '../../frontend/src/sim/engine';
 import { scriptFor } from '../../frontend/src/sim/scenarios';
 import type { Scenario, TripState } from '../../frontend/src/types';
+import type { LiveFeed } from '../src/core/ports';
 
-function setup() {
+function setup(liveFeed?: LiveFeed) {
   let t = 1_700_000_000_000;
   const clock = { now: () => t };
   const store = new MemoryStore();
   const bus = new MemoryBus();
   const notifier = new ConsoleNotifier(true);
-  const svc = new TripService({ store, bus, notifier, clock });
+  const svc = new TripService({ store, bus, notifier, clock, liveFeed });
   bus.onDelay = (e) => svc.ingest(e);
   bus.onAlert = (e) => svc.notify(e);
   const call = async (method: string, path: string, body?: unknown) =>
@@ -188,4 +189,43 @@ test('scheduler alone delivers alerts with no UI polling', async () => {
   );
   assert.equal(h.store.trips.get(id)!.running, false);
   assert.equal((await h.svc.tick()).advanced, 0);
+});
+
+test('live feed syncs real train delay through EventBridge into trip state', async () => {
+  const fakeFeed: LiveFeed = {
+    enabled: true,
+    provider: 'railradar',
+    async getTrainLive(trainNo) {
+      if (trainNo !== '12903') return null;
+      return {
+        trainNo: '12903',
+        trainName: 'Golden Temple Mail',
+        isLive: true,
+        status: 'running',
+        lastUpdatedAt: '2026-12-20T18:40:00+05:30',
+        delayMin: 14,
+        currentLocation: { stationCode: 'SWM', stationName: 'Sawai Madhopur', status: 'departed', speedKmh: 78, delayMinutes: 14 },
+        route: [{ stationCode: 'KOTA', stationName: 'Kota Jn', delayArrival: 22 }],
+      };
+    },
+    async getStationLive() {
+      return null;
+    },
+  };
+  const h = setup(fakeFeed);
+  const status = await h.call('GET', '/live/status');
+  assert.equal(status.status, 200);
+  assert.deepEqual(status.body, { enabled: true, provider: 'railradar' });
+
+  const id = await newTrip(h.call);
+  await h.call('POST', `/sim/${id}/start`, { scenario: 'ontime', speed: 60 });
+  const sync = await h.call('POST', `/trips/${id}/sync-live`);
+  assert.equal(sync.status, 200);
+  assert.equal((sync.body as { synced: boolean; leg1DelayMin: number }).synced, true);
+  assert.equal((sync.body as { leg1DelayMin: number }).leg1DelayMin, 22);
+  assert.equal(h.bus.log.filter((l) => l.type === 'DelayReported').length, 1);
+
+  const s = (await h.call('GET', `/trips/${id}/state`)).body as TripState;
+  assert.equal(s.delayMin, 22);
+  assert.ok(h.notifier.sent.some((a) => a.type === 'ALERT'));
 });

@@ -97,3 +97,63 @@ export interface Notifier {
 export interface Clock {
   now(): number;
 }
+
+export interface LiveTrainStopDelay {
+  stationCode: string;
+  stationName: string;
+  scheduledArrival?: string;
+  scheduledDeparture?: string;
+  delayArrival?: number;
+  delayDeparture?: number;
+  platform?: string;
+}
+
+export interface LiveTrainStatus {
+  trainNo: string;
+  trainName: string;
+  isLive: boolean;
+  status: string;
+  lastUpdatedAt?: string;
+  delayMin: number;
+  previousHalt?: { stationCode: string; stationName: string };
+  nextHalt?: { stationCode: string; stationName: string };
+  currentLocation?: { stationCode: string; stationName: string; status: string; speedKmh?: number; delayMinutes?: number };
+  route?: LiveTrainStopDelay[];
+}
+
+export interface LiveStationTrain {
+  trainNo: string;
+  trainName: string;
+  type?: string;
+  arrival?: string;
+  departure?: string;
+  platform?: string;
+  delayMin: number;
+  liveType?: string;
+  expectedArrivalTime?: string;
+  expectedDepartureTime?: string;
+}
+
+export interface LiveStationBoard {
+  stationCode: string;
+  stationName: string;
+  count: number;
+  trains: LiveStationTrain[];
+}
+
+export interface LiveSyncResult {
+  synced: boolean;
+  reason?: string;
+  trainNo: string;
+  leg1DelayMin: number | null;
+  leg2DelayMin: number | null;
+  leg1: LiveTrainStatus | null;
+  leg2: LiveTrainStatus | null;
+}
+
+export interface LiveFeed {
+  readonly enabled: boolean;
+  readonly provider: 'railradar' | 'none';
+  getTrainLive(trainNo: string): Promise<LiveTrainStatus | null>;
+  getStationLive(stationCode: string): Promise<LiveStationBoard | null>;
+}
