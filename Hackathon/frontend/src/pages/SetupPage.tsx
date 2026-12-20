@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { Leg, Station, TripInput } from '../types';
 import { useApi } from '../lib/api';
@@ -43,12 +43,25 @@ const SAMPLE_STATION_IDS = new Set(['KOTA', 'RTM', 'BRC', 'MTJ', 'NAD', 'SWM']);
 const input = 'w-full rounded-lg border border-line bg-card px-3 py-2.5 text-base outline-none focus:border-ink aria-invalid:border-2 aria-invalid:border-risk';
 const label = 'mb-1 block text-sm font-medium text-muted';
 
+/** What the home page hero needs to know about the form below it. */
+export interface HeroLink {
+  stationId: string;
+  stationName: string;
+  fogMode: boolean;
+  /** holdMs: keep the hero on screen this long before opening the trip. */
+  demo: (holdMs?: number) => void;
+  busy: 'watch' | 'demo' | null;
+  error: string | null;
+}
+
 export function SetupPage({
   embedded = false,
   onDepartChange,
+  hero,
 }: {
   embedded?: boolean;
   onDepartChange?: (departing: boolean) => void;
+  hero?: (link: HeroLink) => ReactNode;
 }) {
   const { api } = useApi();
   const navigate = useNavigate();
@@ -132,7 +145,7 @@ export function SetupPage({
     contact: contact.trim(),
   });
 
-  const go = async (t: TripInput, scenario: 'brief' | 'ontime', which: 'watch' | 'demo') => {
+  const go = async (t: TripInput, scenario: 'brief' | 'ontime', which: 'watch' | 'demo', holdMs = 0) => {
     const v = validateTrip(t);
     if (v) {
       setError(v);
@@ -142,10 +155,10 @@ export function SetupPage({
     setError(null);
     setBusy(which);
     setDeparting(true);
-    onDepartChange?.(true);
+    if (!holdMs) onDepartChange?.(true);
 
     const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const departDelay = new Promise<void>((resolve) => setTimeout(resolve, reducedMotion ? 0 : 800));
+    const departDelay = new Promise<void>((resolve) => setTimeout(resolve, reducedMotion ? 0 : holdMs || 800));
 
     try {
       const [{ tripId }] = await Promise.all([
@@ -153,6 +166,8 @@ export function SetupPage({
           const created = await api.createTrip(t);
           const stName = allStations.find((s) => s.id === t.stationId)?.name ?? t.leg1.to;
           saveRecentTrip(created.tripId, t, stName, api.mode);
+          // The hero finishes pulling into the station before the clock starts.
+          if (holdMs) await departDelay;
           await api.startSim(created.tripId, scenario, 10);
           return created;
         })(),
@@ -172,9 +187,9 @@ export function SetupPage({
     go(trip(), 'ontime', 'watch');
   };
 
-  const demo = () => {
+  const demo = (holdMs = 0) => {
     const c = contact.trim();
-    go({ ...DEFAULT_TRIP, contact: validateTrip({ ...DEFAULT_TRIP, contact: c }) ? '' : c }, 'brief', 'demo');
+    go({ ...DEFAULT_TRIP, contact: validateTrip({ ...DEFAULT_TRIP, contact: c }) ? '' : c }, 'brief', 'demo', holdMs);
   };
 
   const bad = (f: string) => error?.field === f || error?.field?.startsWith(`${f}.`);
@@ -192,6 +207,7 @@ export function SetupPage({
         !embedded && departing ? 'pointer-events-none opacity-0 -translate-x-12' : ''
       }`}
     >
+      {hero?.({ stationId, stationName: station?.name ?? '', fogMode, demo, busy, error: error && !error.field ? error.error : null })}
       {!embedded &&
         (!departing ? (
           <>
@@ -212,13 +228,13 @@ export function SetupPage({
               Enter your trip details on the left. Everything Fog Mode computes automatically appears on the right.
             </p>
           </div>
-          <button type="button" className={btn.secondary} onClick={demo} disabled={!!busy}>
+          <button type="button" className={btn.secondary} onClick={() => demo()} disabled={!!busy}>
             {busy === 'demo' ? 'Starting…' : 'Try 2-min demo →'}
           </button>
         </div>
       )}
 
-      <form onSubmit={onSubmit} noValidate className="grid gap-6 lg:grid-cols-[1.25fr_0.85fr] lg:items-start">
+      <form id="setup" onSubmit={onSubmit} noValidate className="grid scroll-mt-24 gap-6 lg:grid-cols-[1.25fr_0.85fr] lg:items-start">
         {/* SECTION 1: USER-ENTERED INFORMATION ONLY */}
         <section aria-labelledby="section-user-input" className="space-y-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-2">
@@ -329,7 +345,7 @@ export function SetupPage({
             <button type="submit" className={`${btn.primary} min-w-56 py-4 text-lg`} disabled={!!busy}>
               {busy === 'watch' ? 'Starting…' : 'Watch my trip'}
             </button>
-            <button type="button" className={`${btn.secondary} py-4`} onClick={demo} disabled={!!busy}>
+            <button type="button" className={`${btn.secondary} py-4`} onClick={() => demo()} disabled={!!busy}>
               {busy === 'demo' ? 'Starting…' : 'Try 2-min demo →'}
             </button>
             <p className="text-sm text-muted">No sign-up. You get a link to this trip.</p>
