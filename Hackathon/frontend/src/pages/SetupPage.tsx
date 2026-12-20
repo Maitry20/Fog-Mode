@@ -8,7 +8,12 @@ import { DEFAULT_TRIP, STATIONS, trainsInto, trainsOutOf } from '../sim/data';
 import { validateTrip } from '../sim/validate';
 import { effectiveTransfer, TH } from '../sim/model';
 import { ApiRequestError } from '../api/client';
-import { RailwayTracks, TrainSprite } from '../components/RailwayTracks';
+import {
+  RailwayTracks,
+  TrainSprite,
+  VerticalRailwayTracks,
+  VerticalTrainSprite,
+} from '../components/RailwayTracks';
 import { Banner, btn, Card } from '../components/ui';
 
 interface LegForm {
@@ -187,17 +192,18 @@ export function SetupPage({
         !embedded && departing ? 'pointer-events-none opacity-0 -translate-x-12' : ''
       }`}
     >
-      {!embedded && (
-        <>
-          <TrainSprite
-            style={{
-              transform: departing ? 'translate3d(calc(100vw + 40px), 0, 0)' : 'translate3d(0, 0, 0)',
-              transition: 'transform 800ms cubic-bezier(0.4, 0, 0.2, 1)',
-            }}
-          />
-          <RailwayTracks />
-        </>
-      )}
+      {!embedded &&
+        (!departing ? (
+          <>
+            <TrainSprite style={{ transform: 'translate3d(0, 0, 0)' }} />
+            <RailwayTracks />
+          </>
+        ) : (
+          <>
+            <VerticalRailwayTracks />
+            <VerticalTrainSprite className="animate-train-up-to-down" />
+          </>
+        ))}
       {!embedded && (
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4 pt-4">
           <div>

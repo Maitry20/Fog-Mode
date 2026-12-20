@@ -1,44 +1,8 @@
 import type { CSSProperties, Ref } from 'react';
 
-export function RailwayTracks() {
+function TrainSvgBody() {
   return (
-    <svg
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-9 w-full"
-      aria-hidden="true"
-    >
-      <defs>
-        <pattern id="rail-sleepers" width="30" height="36" patternUnits="userSpaceOnUse">
-          <rect x="5" y="11" width="11" height="20" rx="1.5" fill="#5e4736" opacity="0.95" />
-          <rect x="6.5" y="13" width="8" height="16" rx="1" fill="#7a5e48" opacity="0.8" />
-        </pattern>
-      </defs>
-      <rect x="0" y="15" width="100%" height="21" fill="#dbd4c5" />
-      <rect x="0" y="0" width="100%" height="36" fill="url(#rail-sleepers)" />
-      <rect x="0" y="11" width="100%" height="2.5" fill="#4f5863" />
-      <rect x="0" y="11" width="100%" height="1" fill="#d8e0e8" />
-      <rect x="0" y="21" width="100%" height="3.5" fill="#262c33" />
-      <rect x="0" y="21" width="100%" height="1.2" fill="#e2e8f0" />
-    </svg>
-  );
-}
-
-export function TrainSprite({
-  trainRef,
-  className = '',
-  style,
-}: {
-  trainRef?: Ref<SVGSVGElement>;
-  className?: string;
-  style?: CSSProperties;
-}) {
-  return (
-    <svg
-      ref={trainRef}
-      viewBox="0 0 420 112"
-      className={`pointer-events-none fixed bottom-[14px] left-3 z-40 w-44 drop-shadow-[0_2px_8px_rgba(255,255,255,0.55)] will-change-transform sm:w-56 md:w-64 ${className}`}
-      style={style}
-      aria-hidden="true"
-    >
+    <>
       <rect x="198" y="74" width="16" height="6" rx="1" fill="#1e242b" />
       {/* Blue ICF Coach */}
       <g>
@@ -97,6 +61,97 @@ export function TrainSprite({
             <circle cx={cx} cy="99" r="3.8" fill="#c7952a" />
           </g>
         ))}
+      </g>
+    </>
+  );
+}
+
+export function RailwayTracks() {
+  return (
+    <svg
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-9 w-full"
+      aria-hidden="true"
+    >
+      <defs>
+        <pattern id="rail-sleepers" width="30" height="36" patternUnits="userSpaceOnUse">
+          <rect x="5" y="11" width="11" height="20" rx="1.5" fill="#5e4736" opacity="0.95" />
+          <rect x="6.5" y="13" width="8" height="16" rx="1" fill="#7a5e48" opacity="0.8" />
+        </pattern>
+      </defs>
+      <rect x="0" y="15" width="100%" height="21" fill="#dbd4c5" />
+      <rect x="0" y="0" width="100%" height="36" fill="url(#rail-sleepers)" />
+      <rect x="0" y="11" width="100%" height="2.5" fill="#4f5863" />
+      <rect x="0" y="11" width="100%" height="1" fill="#d8e0e8" />
+      <rect x="0" y="21" width="100%" height="3.5" fill="#262c33" />
+      <rect x="0" y="21" width="100%" height="1.2" fill="#e2e8f0" />
+    </svg>
+  );
+}
+
+export function TrainSprite({
+  trainRef,
+  className = '',
+  style,
+}: {
+  trainRef?: Ref<SVGSVGElement>;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <svg
+      ref={trainRef}
+      viewBox="0 0 420 112"
+      className={`pointer-events-none fixed bottom-[14px] left-3 z-40 w-44 drop-shadow-[0_2px_8px_rgba(255,255,255,0.55)] will-change-transform sm:w-56 md:w-64 ${className}`}
+      style={style}
+      aria-hidden="true"
+    >
+      <TrainSvgBody />
+    </svg>
+  );
+}
+
+/** Vertical railway track pinned along the left side of the screen. */
+export function VerticalRailwayTracks() {
+  return (
+    <svg
+      className="pointer-events-none fixed bottom-0 left-0 top-0 z-20 h-full w-9"
+      aria-hidden="true"
+    >
+      <defs>
+        <pattern id="rail-sleepers-vert" width="36" height="30" patternUnits="userSpaceOnUse">
+          <rect x="5" y="5" width="20" height="11" rx="1.5" fill="#5e4736" opacity="0.95" />
+          <rect x="7" y="6.5" width="16" height="8" rx="1" fill="#7a5e48" opacity="0.8" />
+        </pattern>
+      </defs>
+      <rect x="0" y="0" width="21" height="100%" fill="#dbd4c5" />
+      <rect x="0" y="0" width="36" height="100%" fill="url(#rail-sleepers-vert)" />
+      {/* Left rail */}
+      <rect x="11" y="0" width="2.5" height="100%" fill="#4f5863" />
+      <rect x="11" y="0" width="1" height="100%" fill="#d8e0e8" />
+      {/* Right/front rail */}
+      <rect x="21" y="0" width="3.5" height="100%" fill="#262c33" />
+      <rect x="21" y="0" width="1.2" height="100%" fill="#e2e8f0" />
+    </svg>
+  );
+}
+
+/** Vertical train pointing downward, aligned to the left vertical track. */
+export function VerticalTrainSprite({
+  className = '',
+  style,
+}: {
+  className?: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <svg
+      viewBox="0 0 112 420"
+      className={`pointer-events-none fixed left-[18px] top-0 z-20 w-12 drop-shadow-[0_2px_8px_rgba(20,23,28,0.28)] will-change-transform sm:w-14 ${className}`}
+      style={style}
+      aria-hidden="true"
+    >
+      <g transform="translate(112, 0) rotate(90)">
+        <TrainSvgBody />
       </g>
     </svg>
   );

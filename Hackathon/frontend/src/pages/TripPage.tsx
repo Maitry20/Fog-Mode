@@ -7,7 +7,7 @@ import { usePolling } from '../lib/usePolling';
 import { simNow, useTick } from '../lib/useSimNow';
 import { fmt, pct } from '../lib/time';
 import { ApiRequestError } from '../api/client';
-import { RailwayTracks, TrainSprite } from '../components/RailwayTracks';
+import { VerticalRailwayTracks, VerticalTrainSprite } from '../components/RailwayTracks';
 import { Banner, btn, Card, Skeleton } from '../components/ui';
 import { RiskMeter } from '../components/RiskMeter';
 import { Timeline } from '../components/Timeline';
@@ -176,7 +176,7 @@ export function TripPage() {
     );
 
   return (
-    <div className="pb-16">
+    <div className="pb-16 pl-12 sm:pl-16">
       <div className={fromDeparture ? 'animate-slide-from-right' : ''}>
         <div className="sr-only" aria-live="assertive" aria-atomic="true">
           {announce}
@@ -224,8 +224,11 @@ export function TripPage() {
         )}
       </div>
 
-      <TrainSprite className={fromDeparture ? 'animate-train-enter-left' : ''} />
-      <RailwayTracks />
+      <VerticalRailwayTracks />
+      <VerticalTrainSprite
+        className={fromDeparture ? 'animate-train-settle-top' : ''}
+        style={fromDeparture ? undefined : { transform: 'translate3d(0, 72px, 0)' }}
+      />
     </div>
   );
 }

@@ -77,12 +77,38 @@ body {
   }
 }
 
+@keyframes train-up-to-down {
+  from {
+    transform: translate3d(0, -110%, 0);
+  }
+  to {
+    transform: translate3d(0, 105vh, 0);
+  }
+}
+
+@keyframes train-settle-top {
+  from {
+    transform: translate3d(0, -110%, 0);
+  }
+  to {
+    transform: translate3d(0, 72px, 0);
+  }
+}
+
 .animate-slide-from-right {
   animation: slide-from-right 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-train-enter-left {
   animation: train-enter-left 550ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-train-up-to-down {
+  animation: train-up-to-down 850ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.animate-train-settle-top {
+  animation: train-settle-top 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

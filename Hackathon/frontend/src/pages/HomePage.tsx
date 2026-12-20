@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
-import trainHeroImg from '../assets/pic1.jpeg';
-import { RailwayTracks, TrainSprite } from '../components/RailwayTracks';
+import trainHeroVideo from '../assets/hero-train.mp4';
+import {
+  RailwayTracks,
+  TrainSprite,
+  VerticalRailwayTracks,
+  VerticalTrainSprite,
+} from '../components/RailwayTracks';
 import { SetupPage } from './SetupPage';
 
 export function HomePage() {
@@ -105,13 +110,37 @@ export function HomePage() {
           className="sticky w-full overflow-hidden"
           style={{ top: `${headerHeight}px`, height: `calc(100dvh - ${headerHeight}px)` }}
         >
-          {/* Full-screen pic1 background */}
-          <div className="absolute inset-0" style={{ opacity: heroOpacity }}>
-            <img
-              src={trainHeroImg}
-              alt="Indian Railways locomotive illustration"
-              className="absolute inset-0 h-full w-full object-cover object-center"
-            />
+          {/* Train cabin hero: crisp typography on left, animated train-window video on right (no Demo mode button) */}
+          <div
+            className="absolute inset-0 bg-gradient-to-b from-[#232b31] via-[#262f35] to-[#1f262b]"
+            style={{ opacity: heroOpacity }}
+          >
+            <div className="mx-auto grid h-full max-w-7xl items-center gap-4 px-6 pb-12 pt-4 md:grid-cols-[0.82fr_1.18fr] md:px-10">
+              <div className="z-10 max-w-md space-y-4">
+                <h1 className="font-serif text-5xl leading-[0.98] tracking-tight text-[#f4f2ec] sm:text-6xl lg:text-[4.25rem]">
+                  Will I make my connection?
+                </h1>
+                <p className="text-base leading-relaxed text-[#cfd6dc] sm:text-lg">
+                  Tell us your two trains. We watch the first one and only message you when the connection is really at risk, with the next train to take instead.
+                </p>
+              </div>
+
+              <div className="relative h-full max-h-[78%] w-full overflow-hidden rounded-2xl">
+                <video
+                  src={trainHeroVideo}
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  aria-label="Animated Indian train window passing Sawai Madhopur as winter fog rolls in"
+                  className="h-full w-full object-cover object-center"
+                />
+                <div
+                  className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-[#242d33] to-transparent"
+                  aria-hidden="true"
+                />
+              </div>
+            </div>
           </div>
 
           {/* Subtle scroll prompt that fades once the train starts moving */}
@@ -128,14 +157,23 @@ export function HomePage() {
         </div>
       </div>
 
-      {/* Moving train glued to the bottom track */}
-      <TrainSprite
-        trainRef={trainRef}
-        style={{
-          transform: `translate3d(${trainX.toFixed(1)}px, 0, 0)`,
-          transition: departing ? 'transform 800ms cubic-bezier(0.4, 0, 0.2, 1)' : undefined,
-        }}
-      />
+      {/* Horizontal train & track during scroll; switches to left vertical track + up-to-down train on Watch my trip */}
+      {!departing ? (
+        <>
+          <TrainSprite
+            trainRef={trainRef}
+            style={{
+              transform: `translate3d(${trainX.toFixed(1)}px, 0, 0)`,
+            }}
+          />
+          <RailwayTracks />
+        </>
+      ) : (
+        <>
+          <VerticalRailwayTracks />
+          <VerticalTrainSprite className="animate-train-up-to-down" />
+        </>
+      )}
 
       {/* Next section slides in horizontally from the right side */}
       <div
@@ -162,9 +200,6 @@ export function HomePage() {
         </div>
         <SetupPage embedded onDepartChange={setDeparting} />
       </div>
-
-      {/* Persistent railway tracks across the bottom for all sections */}
-      <RailwayTracks />
     </div>
   );
 }
